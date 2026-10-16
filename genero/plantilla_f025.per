@@ -1,0 +1,61 @@
+LAYOUT (TEXT="OPC-VS-F-025 - Desvinculacion de Comercio Individual")
+VBOX
+  GRID
+  {
+    [btn_importar            ]   [btn_exportar            ]   [btn_salir                            ]
+    CIUDAD                            [d_ciudad                    ]    FECHA                 [d_fecha           ]
+    ENTIDAD SOLICITANTE               [d_entidad_sol               ]    NOMBRE FUNCIONARIO    [d_nombre_fun      ]
+    CARGO                             [d_cargo                     ]    DEPENDENCIA           [d_dependencia     ]
+  }
+  END
+  TABLE
+  {
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+    [t01                         |t02                 |t03                       |t04                       |t05           |t06                   |t07                     |t08           |t09             ]
+  }
+  END
+  GRID
+  {
+    [btn_primero             ]   [btn_anterior            ]   [btn_siguiente        ]   [btn_ultimo        ]     Pagina: [pagina                    ]
+  }
+  END
+END
+END
+
+ATTRIBUTES
+  EDIT d_ciudad      = FORMONLY.d_ciudad,      TITLE="CIUDAD",              NOENTRY;
+  EDIT d_fecha       = FORMONLY.d_fecha,       TITLE="FECHA",               NOENTRY;
+  EDIT d_entidad_sol = FORMONLY.d_entidad_sol, TITLE="ENTIDAD SOLICITANTE", NOENTRY;
+  EDIT d_nombre_fun  = FORMONLY.d_nombre_fun,  TITLE="NOMBRE FUNCIONARIO",  NOENTRY;
+  EDIT d_cargo       = FORMONLY.d_cargo,       TITLE="CARGO",               NOENTRY;
+  EDIT d_dependencia = FORMONLY.d_dependencia, TITLE="DEPENDENCIA",         NOENTRY;
+  EDIT t01 = FORMONLY.t01, TITLE="TIPO DE IDENTIFICACION EMPRESA", NOENTRY;
+  EDIT t02 = FORMONLY.t02, TITLE="IDENTIFICACION EMPRESA", NOENTRY;
+  EDIT t03 = FORMONLY.t03, TITLE="NOMBRE DEL REPRESENTANTE", NOENTRY;
+  EDIT t04 = FORMONLY.t04, TITLE="NUMERO DOCUMENTO REPRESENTANTE", NOENTRY;
+  EDIT t05 = FORMONLY.t05, TITLE="CODIGO UNICO", NOENTRY;
+  EDIT t06 = FORMONLY.t06, TITLE="NOMBRE COMERCIO", NOENTRY;
+  EDIT t07 = FORMONLY.t07, TITLE="DIRECCION", NOENTRY;
+  EDIT t08 = FORMONLY.t08, TITLE="CIUDAD", NOENTRY;
+  EDIT t09 = FORMONLY.t09, TITLE="DEPARTAMENTO", NOENTRY;
+  EDIT pagina = FORMONLY.pagina, NOENTRY;
+  BUTTON btn_importar:  btn_importar,  TEXT="Importar";
+  BUTTON btn_exportar:  btn_exportar,  TEXT="Exportar";
+  BUTTON btn_salir:     btn_salir,     TEXT="Salir";
+  BUTTON btn_primero:   btn_primero,   TEXT="Primero";
+  BUTTON btn_anterior:  btn_anterior,  TEXT="Anterior";
+  BUTTON btn_siguiente: btn_siguiente, TEXT="Siguiente";
+  BUTTON btn_ultimo:    btn_ultimo,    TEXT="Ultimo";
+END
+
+INSTRUCTIONS
+  SCREEN RECORD sr_detalle(FORMONLY.t01, FORMONLY.t02, FORMONLY.t03, FORMONLY.t04, FORMONLY.t05, FORMONLY.t06, FORMONLY.t07, FORMONLY.t08, FORMONLY.t09);
+END

@@ -1,0 +1,22 @@
+LAYOUT (TEXT="Entidades")
+GRID
+{
+  [l_titulo                                                                                 ]
+  [l_entidad                                                                                ]
+
+  [entidad                                                                                  ]
+
+  [btn_aceptar                  ]   [btn_salir                       ]
+}
+END
+END
+
+ATTRIBUTES
+  LABEL l_titulo:  lab_titulo,  TEXT="SISTEMA DE FORMATOS - SELECCION DE ENTIDAD";
+  LABEL l_entidad: lab_entidad, TEXT="Seleccione la entidad:";
+  RADIOGROUP entidad = FORMONLY.entidad,
+      ITEMS = ("REDEBAN", "OTRA ENTIDAD"),
+      ORIENTATION = VERTICAL;
+  BUTTON btn_aceptar: btn_aceptar, TEXT="Aceptar";
+  BUTTON btn_salir:   btn_salir,   TEXT="Salir";
+END

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Simulacion - Sistema de Formatos (Genero BDL)</title>
+<style>
+  :root{
+    --bg:#070b18; --panel:#0b1226; --edge:#1e293b; --edge2:#334155;
+    --label:#7dd3fc; --val:#e2e8f0; --accent:#38bdf8; --btn:#facc15;
+    --ok:#4ade80; --warn:#fb923c; --dim:#64748b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--val);
+       font-family:Consolas,"Cascadia Mono",Menlo,monospace;font-size:13px}
+  .wrap{display:grid;grid-template-columns:1fr 400px;gap:14px;padding:14px;height:100vh}
+  h1{font-size:13px;margin:0 0 8px;color:var(--accent);letter-spacing:.5px}
+  .term{background:var(--panel);border:1px solid var(--edge);border-radius:8px;
+        display:flex;flex-direction:column;overflow:hidden}
+  .bar{background:#111c38;border-bottom:1px solid var(--edge);padding:7px 10px;
+       color:var(--accent);display:flex;justify-content:space-between}
+  .bar span{color:var(--dim);font-size:11px}
+  .body{flex:1;overflow:auto;padding:16px}
+  .screen{display:none}
+  .screen.on{display:block}
+  .ttl{color:var(--label);margin-bottom:14px;white-space:nowrap}
+  .grp{border:1px solid var(--edge2);border-radius:4px;padding:10px 12px;margin:10px 0}
+  .grp>div.h{color:var(--label);margin:0 0 8px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+  .radio{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+  .radio label{display:flex;gap:8px;align-items:center;cursor:pointer;color:var(--val)}
+  .radio input{accent-color:var(--accent)}
+  button{background:transparent;border:1px solid var(--btn);color:var(--btn);
+         border-radius:4px;padding:5px 12px;cursor:pointer;font-family:inherit;font-size:12px}
+  button:hover{background:#3b2f00}
+  .pager button{border-color:#64748b;color:#cbd5e1}
+  table{border-collapse:collapse;background:#0a1329}
+  th,td{border:1px solid #1f2c46;padding:3px 6px;white-space:nowrap;font-size:11px}
+  th{background:#122040;color:var(--label);font-weight:400;position:sticky;top:0}
+  td.empty{color:#334155}
+  td.filled{color:var(--val)}
+  .vlabel{color:var(--label)}
+  .side{background:var(--panel);border:1px solid var(--edge);border-radius:8px;
+        padding:10px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  .side h2{font-size:11px;color:var(--accent);margin:0;letter-spacing:.5px}
+  #trace{background:#050912;border:1px solid var(--edge);border-radius:4px;padding:8px;
+         height:210px;overflow:auto;font-size:11px;color:#94a3b8;white-space:pre-wrap}
+  #trace .f{color:var(--ok)}
+  #trace .c{color:var(--btn)}
+  #trace .e{color:#f87171}
+  pre{margin:0;background:#050912;border:1px solid var(--edge);border-radius:4px;
+      padding:8px;font-size:10.5px;color:#cbd5e1;overflow:auto;max-height:200px;white-space:pre}
+  .note{color:var(--dim);font-size:10.5px;line-height:1.6}
+  .msg{min-height:20px;color:var(--ok);font-size:12px;margin-top:6px}
+  .legend{position:fixed;top:12px;right:430px;background:#3b2f00;border:1px solid var(--btn);
+          color:var(--btn);border-radius:4px;padding:3px 8px;font-size:10px}
+</style>
+</head>
+<body>
+<div class="legend">SIMULACION - no es el ejecutable real</div>
+<div class="wrap">
+
+  <div class="term">
+    <div class="bar"><b>fglrun main.4gl</b><span id="frmname">menu_banco.per</span></div>
+    <div class="body">
+
+      <div id="sc_ent" class="screen on">
+        <div class="ttl">SISTEMA DE FORMATOS - SELECCION DE ENTIDAD</div>
+        <div>Seleccione la entidad:</div>
+        <div class="radio">
+          <label><input type="radio" name="ent" value="REDEBAN" checked> REDEBAN</label>
+          <label><input type="radio" name="ent" value="OTRA ENTIDAD"> OTRA ENTIDAD</label>
+        </div>
+        <div class="row">
+          <button onclick="entAceptar()">Aceptar</button>
+          <button onclick="fin()">Salir</button>
+        </div>
+        <div class="msg" id="m_ent"></div>
+      </div>
+
+      <div id="sc_pla" class="screen">
+        <div class="ttl">REDEBAN</div>
+        <div>Seleccione la plantilla:</div>
+        <div class="radio">
+          <label><input type="radio" name="pla" value="F-014" checked> OPC-VS-F-014 - REGISTRO MASIVO COMERCIOS ENTRECUENTAS</label>
+          <label><input type="radio" name="pla" value="F-025"> OPC-VS-F-025 - DESVINCULACION DE COMERCIO INDIVIDUAL</label>
+        </div>
+        <div class="row">
+          <button onclick="plaAbrir()">Abrir</button>
+          <button onclick="show('sc_ent')">Salir</button>
+        </div>
+        <div class="msg" id="m_pla"></div>
+      </div>
+
+      <div id="sc_f14" class="screen">
+        <div class="row">
+          <button onclick="importar('F-014')">Importar</button>
+          <button onclick="exportar()">Exportar</button>
+          <button onclick="salirForm()">Salir</button>
+        </div>
+        <div class="grp"><div class="h">REGISTRO MASIVO COMERCIOS ENTRECUENTAS - OPC-VS-F-014</div>
+          <div style="overflow:auto"><table id="tb14"></table></div>
+        </div>
+        <div class="row pager">
+          <button onclick="pgset(1)">Primero</button>
+          <button onclick="pgset(pg-1)">Anterior</button>
+          <button onclick="pgset(pg+1)">Siguiente</button>
+          <button onclick="pgset(99)">Ultimo</button>
+          &nbsp;Pagina: <span id="pg14">1 de 1</span>
+        </div>
+        <div class="msg" id="m14"></div>
+      </div>
+
+      <div id="sc_f25" class="screen">
+        <div class="row">
+          <button onclick="importar('F-025')">Importar</button>
+          <button onclick="exportar()">Exportar</button>
+          <button onclick="salirForm()">Salir</button>
+        </div>
+        <div class="grp"><div class="h">DATOS DE ENTRADA - DESVINCULACION DEL DIRECTORIO ENTRECUENTAS - OPC-VS-F-025 V2</div>
+          <div class="row" style="gap:24px">
+            <span class="vlabel">CIUDAD</span> <span id="d_ciudad">-</span>
+            <span class="vlabel">FECHA</span> <span id="d_fecha">-</span>
+          </div>
+          <div class="row" style="gap:24px">
+            <span class="vlabel">ENTIDAD SOLICITANTE</span> <span id="d_entidad_sol">-</span>
+            <span class="vlabel">NOMBRE FUNCIONARIO</span> <span id="d_nombre_fun">-</span>
+          </div>
+          <div class="row" style="gap:24px">
+            <span class="vlabel">CARGO</span> <span id="d_cargo">-</span>
+            <span class="vlabel">DEPENDENCIA</span> <span id="d_dependencia">-</span>
+          </div>
+        </div>
+        <div class="grp"><div class="h">DETALLE DE COMERCIOS SOLICITADOS PARA DESVINCULAR</div>
+          <div style="overflow:auto"><table id="tb25"></table></div>
+        </div>
+        <div class="row pager">
+          <button onclick="pgset(1)">Primero</button>
+          <button onclick="pgset(pg-1)">Anterior</button>
+          <button onclick="pgset(pg+1)">Siguiente</button>
+          <button onclick="pgset(99)">Ultimo</button>
+          &nbsp;Pagina: <span id="pg25">1 de 1</span>
+        </div>
+        <div class="msg" id="m25"></div>
+      </div>
+
+      <div id="sc_fmt" class="screen">
+        <div class="ttl">EXPORTAR - SELECCIONE EL FORMATO</div>
+        <div>Formato de salida:</div>
+        <div class="radio">
+          <label><input type="radio" name="fmt" value="XML" checked> XML</label>
+          <label><input type="radio" name="fmt" value="CSV"> CSV</label>
+          <label><input type="radio" name="fmt" value="HTML"> HTML</label>
+          <label><input type="radio" name="fmt" value="PDF"> PDF</label>
+        </div>
+        <div class="row">
+          <button onclick="fmtAceptar()">Aceptar</button>
+          <button onclick="volverForm()">Cancelar</button>
+        </div>
+        <div class="msg" id="m_fmt"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="side">
+    <h2>FLUJO DEL PROGRAMA</h2>
+    <div class="note">
+      1. <b>Aceptar</b> entidad &rarr; pantalla de plantillas.<br>
+      2. <b>Abrir</b> plantilla &rarr; <code>abrir_plantilla()</code> elige F-014 / F-025.<br>
+      3. <b>Importar</b> &rarr; xlsm a csv (JAR 02) y carga la tabla.<br>
+      4. <b>Exportar</b> &rarr; pregunta el formato (XML / CSV / HTML / PDF) y corre su convertidor hacia datos\EXPORTAR\&lt;FORMATO&gt;.<br>
+      5. CSV y PDF usan la hoja de datos y excluyen las hojas AYUDA.<br>
+      6. Paginador de 10 filas por pagina.
+    </div>
+    <h2>SALIDA DE LA CONSOLA</h2>
+    <div id="trace"></div>
+    <h2>ARCHIVO CSV</h2>
+    <pre id="csvview">(presione Importar)</pre>
+    <h2>COMANDO EJECUTADO</h2>
+    <pre id="cmdview">(presione Importar / Exportar)</pre>
+    <h2>MAPEO CSV &rarr; FORMULARIO (F-014)</h2>
+    <pre id="mapview">f23 = col 1   FECHA SOLICITUD
+f01 = col 2   NOMBRE COMERCIO
+f02 = col 3   CODIGO UNICO
+...
+f26 = col 14  TIPO ID COMERCIO
+f25 = col 22  CELULAR
+f24 = col 26  TIPO DE SOLICITUD QR</pre>
+    <h2>ARCHIVO DE LOG (genero\datos\log.txt)</h2>
+    <pre id="logview"></pre>
+  </div>
+
+</div>
+
+<script>
+const ROOT = "E:\\repos\\formatosgenero";
+const JAR = ROOT + "\\convertidores\\02-xlsm-a-csv\\convertidor-xlsm-csv.jar";
+
+const T14 = ["NOMBRE COMERCIO","CODIGO UNICO","DEPTO1","CIUDAD1","ID COMERCIO","RAZON SOCIAL",
+"DIRECCION1","MDR","VP","VNP","CATEGORIA","TIPO EMPRESA","CIUDAD2","DEPTO2","DIRECCION2",
+"TIPO ID R.P.","ID R.P.","NOMBRES","APELLIDOS","CORREO","TIPO CUENTA","NUMERO DE CUENTA",
+"FECHA SOLICITUD","TIPO DE SOLICITUD QR","CELULAR","TIPO ID COMERCIO"];
+
+const T25 = ["TIPO DE IDENTIFICACION EMPRESA","IDENTIFICACION EMPRESA","NOMBRE DEL REPRESENTANTE",
+"NUMERO DOCUMENTO REPRESENTANTE","CODIGO UNICO","NOMBRE COMERCIO","DIRECCION","CIUDAD","DEPARTAMENTO"];
+
+const R14 = [
+["TIENDA LA 80","900123456","5","5001","100001","TIENDA LA 80 SAS","CALLE 13 # 8 - 50 SUR","1001","VP","VNP","A","NATURAL","5002","5","CARRERA 45 # 12 - 34","1","1234567890","JUAN CARLOS","PEREZ GOMEZ","JUAN_PEREZ@HOTMAIL.COM","10","12345678901","01/10/2026","DIGITAL","3001234567","1"],
+["SUPERMERCADO EL SOL","900234567","76","76001","100002","SUPERMERCADO EL SOL SAS","CARRERA 5 # 10 - 20","1002","VP","VNP","B","JURIDICA","76020","76","CALLE 100 # 15 - 30","5","9002345678","MARIA FERNANDA","LOPEZ RUIZ","MARIA.LOPEZ@HOTMAIL.COM","20","98765432101","02/10/2026","DIGITAL","3101234567","5"],
+["ALMACEN LA ECONOMIA","900345678","68","68001","100003","ALMACEN LA ECONOMIA SAS","DIAGONAL 15 # 4 - 60","1003","VP","VNP","C","NATURAL","68013","68","TRANSVERSAL 7 # 9 - 12","3","9003456789","PEDRO ANTONIO","RAMIREZ DIAZ","PEDRO.RAMIREZ@OUTLOOK.COM","10","12345678901","03/10/2026","LINEA DE CODIGO","3201234567","3"],
+["FARMACIA CENTRAL","900456789","11","11001","100004","FARMACIA CENTRAL SAS","CALLE 50 # 20 - 35","1004","VP","VNP","D","JURIDICA","11001","11","AVENIDA 68 # 30 - 45","6","9004567890","ANA MARIA","TORRES SILVA","ANA.TORRES@YAHOO.COM","20","12345678901","04/10/2026","FISICO","3151234567","6"],
+["PANADERIA EL TRIGO","900567890","66","66001","100005","PANADERIA EL TRIGO SAS","AVENIDA CALLE 26 # 8 - 50","1005","VP","VNP","E","NATURAL","66045","66","CALLE 10 # 5 - 25","11","9005678901","LUIS ALBERTO","GOMEZ PARRA","LUIS.GOMEZ@EMPRESA.COM.CO","10","12345678901","05/10/2026","DIGITAL","3181234567","11"]];
+
+const CSVTXT14 = "PLANTILLA REGISTRO MASIVO COMERCIOS ENTRECUENTAS;;;;;;;;;\nOPC-VS-F-014;VERSION 4;;;;;;;;;\nFECHA SOLICITUD;NOMBRE COMERCIO;CODIGO UNICO;...;(26 columnas)\n01/10/2026;TIENDA LA 80;900123456;5;5001;...\n02/10/2026;SUPERMERCADO EL SOL;900234567;76;76001;...\n03/10/2026;ALMACEN LA ECONOMIA;900345678;68;68001;...\n04/10/2026;FARMACIA CENTRAL;900456789;11;11001;...\n05/10/2026;PANADERIA EL TRIGO;900567890;66;66001;...";
+
+const R25 = [
+["NATURAL","900123456","JUAN CARLOS PEREZ","1234567890","1111111","TIENDA LA 80","CALLE 13 # 8 - 50 SUR","CALI","VALLE DEL CAUCA"],
+["JURIDICA","900234567","MARIA FERNANDA LOPEZ","987654321","2222222","SUPERMERCADO EL SOL","CARRERA 5 # 10 - 20","BUCARAMANGA","SANTANDER"],
+["NATURAL","900345678","PEDRO RAMIREZ","12345678901","3333333","ALMACEN LA ECONOMIA","DIAGONAL 15 # 4 - 60","PEREIRA","RISARALDA"],
+["JURIDICA","900456789","ANA TORRES","1234567890","4444444","FARMACIA CENTRAL","TRANSVERSAL 7 # 9 - 12","MANIZALES","CALDAS"],
+["NATURAL","900567890","LUIS GOMEZ","123456789","5555555","PANADERIA EL TRIGO","CALLE 50 # 20 - 35 NORTE","NEIVA","HUILA"]];
+
+const CSVTXT25 = ";;DESVINCULACION DEL DIRECTORIO ENTRECUENTAS;;;;;;\nOPC-VS-F-025;;;;;;;;\n;CIUDAD;CALI;;;;;;\n;FECHA;15/10/2026;;;;;;\n;ENTIDAD SOLICITANTE;BANCO DE BOGOTA;;;;;;\n;NOMBRE FUNCIONARIO;JUAN PEREZ;;;;;;\n;CARGO;GERENTE GENERAL;;;;;;\n;DEPENDENCIA;GERENCIA OPERACIONES 1;;;;;;\nDETALLE DE COMERCIOS SOLCITADOS PARA DESVINCULAR;;;;;;;;\nTIPO DE IDENTIFICACION EMPRESA;...;(9 columnas)\nNATURAL;900123456;JUAN CARLOS PEREZ;...\nJURIDICA;900234567;MARIA FERNANDA LOPEZ;...\nNATURAL;900345678;PEDRO RAMIREZ;...\nJURIDICA;900456789;ANA TORRES;...\nNATURAL;900567890;LUIS GOMEZ;...";
+
+const CAB25 = {ciudad:"CALI",fecha:"15/10/2026",entidad_sol:"BANCO DE BOGOTA",
+                nombre_fun:"JUAN PEREZ",cargo:"GERENTE GENERAL",dependencia:"GERENCIA OPERACIONES 1"};
+const HOJAS = {"F-014":"VINCULACION MASIVA COMERCIOS","F-025":"DESVINCULACION DEL DIRECTORIO"};
+
+let pg = 1, codigo = null, rows14 = [], rows25 = [];
+
+function tr(cls,msg){const t=document.getElementById("trace");
+  t.innerHTML += (t.innerHTML?"\n":"") + '<span class="'+cls+'">'+msg+'</span>'; t.scrollTop = t.scrollHeight;
+  const l=document.getElementById("logview");
+  const ts=new Date().toISOString().replace("T"," ").slice(0,19);
+  l.textContent += (l.textContent?"\n":"") + ts + "  " + (cls==="e"?"ERROR ":"INFO  ") + msg;}
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
+  document.getElementById(id).classList.add("on");
+  document.getElementById("frmname").textContent = {sc_ent:"menu_banco.per",sc_pla:"seleccion_plantilla.per",
+    sc_f14:"plantilla_f014.per",sc_f25:"plantilla_f025.per",sc_fmt:"seleccion_formato.per"}[id];}
+function val(n){return document.querySelector('input[name="'+n+'"]:checked').value;}
+
+tr("f","load main.4gl");
+tr("f","MAIN -> ui.Interface.setTitle(\"Sistema de Formatos\")");
+tr("f","MAIN -> pantalla_entidad()");
+
+function entAceptar(){
+  tr("f","ON ACTION btn_aceptar -> g_entidad = \""+val("ent")+"\"");
+  tr("f","pantalla_plantilla()");
+  show("sc_pla");
+}
+function plaAbrir(){
+  codigo = val("pla");
+  tr("f","ON ACTION btn_abrir -> g_plantilla = \""+codigo+"\"");
+  tr("f","abrir_plantilla() -> codigo_plantilla() = \""+codigo+"\"");
+  if(codigo==="F-014"){tr("f","abrir_f014() -> OPEN FORM plantilla_f014");draw14();show("sc_f14");}
+  else {tr("f","abrir_f025() -> OPEN FORM plantilla_f025");draw25();show("sc_f25");}
+  tr("f","DISPLAY ARRAY (tabla vacia) + INPUT pagina");
+}
+
+function draw14(){
+  const t=document.getElementById("tb14");
+  let h="<tr><th>#</th>"+T14.map(x=>"<th>"+x+"</th>").join("")+"</tr>";
+  const ini=(pg-1)*10;
+  for(let i=0;i<10;i++){
+    const r=rows14[ini+i], idx=ini+i+1;
+    h+="<tr><td>"+(r?idx:"")+"</td>";
+    for(let c=0;c<26;c++) h+= r? "<td class='filled'>"+r[c]+"</td>":"<td class='empty'>....</td>";
+    h+="</tr>";
+  }
+  t.innerHTML=h;
+  document.getElementById("pg14").textContent = pg+" de "+Math.max(1,Math.ceil(rows14.length/10));
+}
+function draw25(){
+  const t=document.getElementById("tb25");
+  let h="<tr><th>#</th>"+T25.map(x=>"<th>"+x+"</th>").join("")+"</tr>";
+  const ini=(pg-1)*10;
+  for(let i=0;i<10;i++){
+    const r=rows25[ini+i], idx=ini+i+1;
+    h+="<tr><td>"+(r?idx:"")+"</td>";
+    for(let c=0;c<9;c++) h+= r? "<td class='filled'>"+r[c]+"</td>":"<td class='empty'>....</td>";
+    h+="</tr>";
+  }
+  t.innerHTML=h;
+  document.getElementById("pg25").textContent = pg+" de "+Math.max(1,Math.ceil(rows25.length/10));
+}
+
+function cmd(in_,out_){return 'java -jar "'+JAR+'" "'+in_+'" "'+out_+'"';}
+
+function importar(cod){
+  const fn = cod.toLowerCase().replace("-","");
+  tr("c","ON ACTION btn_importar -> importar_"+fn+"()");
+  const in_  = ROOT+"\\genero\\datos\\IMPORTAR\\EXCEL\\ENTRADA OPC-VS-"+cod+".xlsm";
+  const out_ = ROOT+"\\genero\\datos\\IMPORTAR\\CSV\\ENTRADA OPC-VS-"+cod+".csv";
+  tr("f","transformar_xlsm_csv(dir_datos(\"IMPORTAR\", \"CSV\"))");
+  tr("f","ruta_jar() = convertidor-xlsm-csv.jar");
+  tr("f","primer_archivo(\"...\\IMPORTAR\\EXCEL\", \"*"+cod+"*.xlsm\") = "+in_.split("\\").pop());
+  document.getElementById("cmdview").textContent = cmd(in_,out_);
+  tr("c",cmd(in_,out_));
+  tr("f","ejecutar_comando() -> openPipe(...); getExitStatus() = 0");
+  document.getElementById("csvview").textContent = (cod==="F-014")?CSVTXT14:CSVTXT25;
+  tr("f","leer_csv_"+fn+"(\""+out_.split("\\").pop()+"\")");
+  tr("f","Hoja usada: "+HOJAS[cod]+" (se excluyen las de ayuda AYUDA)");
+  tr("f","busca cabecera, tokeniza con \";\" y llena el DYNAMIC ARRAY");
+  pg=1;
+  if(cod==="F-014"){rows14=R14.slice();draw14();
+    document.getElementById("m14").textContent="Importados "+rows14.length+" registros.";}
+  else{rows25=R25.slice();draw25();
+    for(const k in CAB25) document.getElementById("d_"+k).textContent = CAB25[k];
+    document.getElementById("m25").textContent="Importados "+rows25.length+" registros.";}
+  tr("f","MESSAGE \"Importados "+rows14.length+" registros.\"");
+}
+function exportar(){
+  tr("c","ON ACTION btn_exportar -> exportar_datos()");
+  tr("f","seleccionar_formato() -> OPEN FORM seleccion_formato");
+  show("sc_fmt");
+}
+function volverForm(){show(codigo==="F-014"?"sc_f14":"sc_f25");}
+function fmtAceptar(){
+  const JARS = {
+    "XML" :["01-xlsm-a-xml2003","convertidor-xlsm-xml2003.jar",".xml"],
+    "CSV" :["02-xlsm-a-csv","convertidor-xlsm-csv.jar",".csv"],
+    "HTML":["03-xlsm-a-html","convertidor-xlsm-html.jar",".html"],
+    "PDF" :["04-xlsm-a-pdf","convertidor-xlsm-pdf.jar",".pdf"]};
+  const f = val("fmt"), j = JARS[f];
+  tr("f","ON ACTION btn_aceptar -> formato = \""+f+"\"");
+  tr("f","transformar_xlsm(\""+f+"\", dir_datos(\"EXPORTAR\", \""+f+"\"))");
+  tr("f","ruta_jar(\""+f+"\") = "+j[1]);
+  const in_  = ROOT+"\\genero\\datos\\IMPORTAR\\EXCEL\\ENTRADA OPC-VS-"+codigo+".xlsm";
+  const out_ = ROOT+"\\genero\\datos\\EXPORTAR\\"+f+"\\ENTRADA OPC-VS-"+codigo+j[2];
+  const cmd  = 'java -jar "'+ROOT+"\\convertidores\\"+j[0]+"\\"+j[1]+'" "'+in_+'" "'+out_+'"';
+  document.getElementById("cmdview").textContent = cmd;
+  tr("c",cmd);
+  tr("f","ejecutar_comando() -> openPipe(...); getExitStatus() = 0");
+  if(f==="CSV"||f==="PDF"){ tr("f","Hoja usada: "+HOJAS[codigo]+" (se excluyen las de ayuda AYUDA)"); }
+  tr("f","MESSAGE \"Generado: ...\"");
+  show(codigo==="F-014"?"sc_f14":"sc_f25");
+  document.getElementById(codigo==="F-014"?"m14":"m25").textContent="Generado: EXPORTAR\\"+f+"\\ENTRADA OPC-VS-"+codigo+j[2];
+}
+function salirForm(){tr("f","ON ACTION btn_salir -> EXIT DIALOG; CLOSE FORM");pg=1;show("sc_pla");}
+function pgset(n){
+  const tot = Math.max(1,Math.ceil((codigo==="F-014"?rows14.length:rows25.length)/10));
+  let v = Math.max(1,Math.min(tot,(n===99?tot:n)));
+  if(v===pg) return;
+  tr("f","ON ACTION pager -> g_pagina = "+v+"; refrescar_pagina()");
+  pg=v; (codigo==="F-014"?draw14:draw25)();
+}
+function fin(){
+  tr("f","ON ACTION btn_salir -> g_entidad = NULL -> termina el WHILE de MAIN");
+  tr("f","END MAIN - programa terminado");
+  show("sc_ent");
+}
+</script>
+</body>
+</html>

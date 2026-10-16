@@ -1,0 +1,22 @@
+LAYOUT (TEXT="Exportar")
+GRID
+{
+  [l_titulo                                                                                 ]
+  [l_formato                                                                                ]
+
+  [formato                                                                                  ]
+
+  [btn_aceptar                  ]   [btn_salir                       ]
+}
+END
+END
+
+ATTRIBUTES
+  LABEL l_titulo:  lab_titulo,  TEXT="EXPORTAR - SELECCIONE EL FORMATO";
+  LABEL l_formato: lab_formato, TEXT="Formato de salida:";
+  RADIOGROUP formato = FORMONLY.formato,
+      ITEMS = ("XML", "CSV", "HTML", "PDF"),
+      ORIENTATION = VERTICAL;
+  BUTTON btn_aceptar: btn_aceptar, TEXT="Aceptar";
+  BUTTON btn_salir:   btn_salir,   TEXT="Cancelar";
+END

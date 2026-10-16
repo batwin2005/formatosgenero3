@@ -1,0 +1,69 @@
+LAYOUT (TEXT="OPC-VS-F-014 - Registro Masivo Comercios Entrecuentas")
+VBOX
+  GRID
+  {
+    [btn_importar        ]   [btn_exportar        ]   [btn_salir                            ]
+  }
+  END
+  TABLE
+  {
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+    [f01               |f02         |f03       |f04         |f05         |f06               |f07               |f08    |f09   |f10   |f11         |f12         |f13         |f14       |f15               |f16         |f17         |f18             |f19             |f20                   |f21         |f22             |f23           |f24               |f25         |f26           ]
+  }
+  END
+  GRID
+  {
+    [btn_primero         ]   [btn_anterior        ]   [btn_siguiente        ]   [btn_ultimo        ]     Pagina: [pagina                    ]
+  }
+  END
+END
+END
+
+ATTRIBUTES
+  EDIT f01 = FORMONLY.f01, TITLE="FECHA SOLICITUD", NOENTRY;
+  EDIT f02 = FORMONLY.f02, TITLE="NOMBRE COMERCIO", NOENTRY;
+  EDIT f03 = FORMONLY.f03, TITLE="CODIGO UNICO", NOENTRY;
+  EDIT f04 = FORMONLY.f04, TITLE="DEPTO1", NOENTRY;
+  EDIT f05 = FORMONLY.f05, TITLE="CIUDAD1", NOENTRY;
+  EDIT f06 = FORMONLY.f06, TITLE="ID COMERCIO", NOENTRY;
+  EDIT f07 = FORMONLY.f07, TITLE="RAZON SOCIAL", NOENTRY;
+  EDIT f08 = FORMONLY.f08, TITLE="DIRECCION1", NOENTRY;
+  EDIT f09 = FORMONLY.f09, TITLE="MDR", NOENTRY;
+  EDIT f10 = FORMONLY.f10, TITLE="VP", NOENTRY;
+  EDIT f11 = FORMONLY.f11, TITLE="VNP", NOENTRY;
+  EDIT f12 = FORMONLY.f12, TITLE="CATEGORIA", NOENTRY;
+  EDIT f13 = FORMONLY.f13, TITLE="TIPO EMPRESA", NOENTRY;
+  EDIT f14 = FORMONLY.f14, TITLE="TIPO ID COMERCIO", NOENTRY;
+  EDIT f15 = FORMONLY.f15, TITLE="CIUDAD2", NOENTRY;
+  EDIT f16 = FORMONLY.f16, TITLE="DEPTO2", NOENTRY;
+  EDIT f17 = FORMONLY.f17, TITLE="DIRECCION2", NOENTRY;
+  EDIT f18 = FORMONLY.f18, TITLE="TIPO ID R.P.", NOENTRY;
+  EDIT f19 = FORMONLY.f19, TITLE="ID R.P.", NOENTRY;
+  EDIT f20 = FORMONLY.f20, TITLE="NOMBRES", NOENTRY;
+  EDIT f21 = FORMONLY.f21, TITLE="APELLIDOS", NOENTRY;
+  EDIT f22 = FORMONLY.f22, TITLE="CELULAR", NOENTRY;
+  EDIT f23 = FORMONLY.f23, TITLE="CORREO", NOENTRY;
+  EDIT f24 = FORMONLY.f24, TITLE="TIPO CUENTA", NOENTRY;
+  EDIT f25 = FORMONLY.f25, TITLE="NUMERO DE CUENTA", NOENTRY;
+  EDIT f26 = FORMONLY.f26, TITLE="TIPO DE SOLICITUD QR", NOENTRY;
+  EDIT pagina = FORMONLY.pagina, NOENTRY;
+  BUTTON btn_importar:  btn_importar,  TEXT="Importar";
+  BUTTON btn_exportar:  btn_exportar,  TEXT="Exportar";
+  BUTTON btn_salir:     btn_salir,     TEXT="Salir";
+  BUTTON btn_primero:   btn_primero,   TEXT="Primero";
+  BUTTON btn_anterior:  btn_anterior,  TEXT="Anterior";
+  BUTTON btn_siguiente: btn_siguiente, TEXT="Siguiente";
+  BUTTON btn_ultimo:    btn_ultimo,    TEXT="Ultimo";
+END
+
+INSTRUCTIONS
+  SCREEN RECORD sr_datos(FORMONLY.f01, FORMONLY.f02, FORMONLY.f03, FORMONLY.f04, FORMONLY.f05, FORMONLY.f06, FORMONLY.f07, FORMONLY.f08, FORMONLY.f09, FORMONLY.f10, FORMONLY.f11, FORMONLY.f12, FORMONLY.f13, FORMONLY.f14, FORMONLY.f15, FORMONLY.f16, FORMONLY.f17, FORMONLY.f18, FORMONLY.f19, FORMONLY.f20, FORMONLY.f21, FORMONLY.f22, FORMONLY.f23, FORMONLY.f24, FORMONLY.f25, FORMONLY.f26);
+END

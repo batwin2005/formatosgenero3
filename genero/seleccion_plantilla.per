@@ -1,0 +1,23 @@
+LAYOUT (TEXT="REDEBAN")
+GRID
+{
+  [l_banco                                                                                  ]
+  [l_plantilla                                                                              ]
+
+  [plantilla                                                                                ]
+
+  [btn_abrir                    ]   [btn_salir                       ]
+}
+END
+END
+
+ATTRIBUTES
+  LABEL l_banco:     lab_banco,     TEXT="REDEBAN";
+  LABEL l_plantilla: lab_plantilla, TEXT="Seleccione la plantilla:";
+  RADIOGROUP plantilla = FORMONLY.plantilla,
+      ITEMS = ("OPC-VS-F-014 - REGISTRO MASIVO COMERCIOS ENTRECUENTAS",
+               "OPC-VS-F-025 - DESVINCULACION DE COMERCIO INDIVIDUAL"),
+      ORIENTATION = VERTICAL;
+  BUTTON btn_abrir: btn_abrir, TEXT="Abrir";
+  BUTTON btn_salir: btn_salir, TEXT="Salir";
+END
