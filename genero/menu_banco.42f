@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Form name="menu_banco" build="3.10.18" text="Entidades" width="93" height="6">
+  <Grid width="93" height="6">
+    <Label name="lab_titulo" width="89" text="SISTEMA DE FORMATOS - SELECCION DE ENTIDAD" posY="0" posX="3" gridWidth="89"/>
+    <Label name="lab_entidad" width="89" text="Seleccione la entidad:" posY="1" posX="3" gridWidth="89"/>
+    <FormField name="formonly.entidad" colName="entidad" fieldId="0" sqlTabName="formonly" tabIndex="1">
+      <RadioGroup width="89" orientation="vertical" posY="3" posX="3" gridWidth="89">
+        <Item name="REDEBAN" text="REDEBAN"/>
+        <Item name="OTRA ENTIDAD" text="OTRA ENTIDAD"/>
+      </RadioGroup>
+    </FormField>
+    <Button name="btn_aceptar" width="29" text="Aceptar" posY="5" posX="3" gridWidth="29" tabIndex="2"/>
+    <Button name="btn_salir" width="32" text="Salir" posY="5" posX="37" gridWidth="32" tabIndex="3"/>
+  </Grid>
+  <RecordView tabName="formonly">
+    <Link colName="entidad" fieldIdRef="0"/>
+  </RecordView>
+</Form>

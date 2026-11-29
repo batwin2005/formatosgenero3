@@ -1,0 +1,91 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Form name="plantilla_f025" build="3.10.18" text="OPC-VS-F-025 - Desvinculacion de Comercio Individual" width="202" height="15">
+  <VBox>
+    <Grid width="112" height="4">
+      <Button name="btn_importar" width="24" text="Importar" posY="0" posX="3" gridWidth="24" tabIndex="1"/>
+      <Button name="btn_exportar" width="24" text="Exportar" posY="0" posX="32" gridWidth="24" tabIndex="2"/>
+      <Button name="btn_salir" width="37" text="Salir" posY="0" posX="61" gridWidth="37" tabIndex="3"/>
+      <Label text="CIUDAD" posY="1" posX="2" gridWidth="6"/>
+      <FormField name="formonly.d_ciudad" colName="d_ciudad" fieldId="0" sqlTabName="formonly" text="CIUDAD" noEntry="1" tabIndex="4">
+        <Edit width="28" posY="1" posX="37" gridWidth="28"/>
+      </FormField>
+      <Label text="FECHA" posY="1" posX="70" gridWidth="5"/>
+      <FormField name="formonly.d_fecha" colName="d_fecha" fieldId="1" sqlTabName="formonly" text="FECHA" noEntry="1" tabIndex="5">
+        <Edit width="18" posY="1" posX="93" gridWidth="18"/>
+      </FormField>
+      <Label text="ENTIDAD SOLICITANTE" posY="2" posX="2" gridWidth="19"/>
+      <FormField name="formonly.d_entidad_sol" colName="d_entidad_sol" fieldId="2" sqlTabName="formonly" text="ENTIDAD SOLICITANTE" noEntry="1" tabIndex="6">
+        <Edit width="28" posY="2" posX="37" gridWidth="28"/>
+      </FormField>
+      <Label text="NOMBRE FUNCIONARIO" posY="2" posX="70" gridWidth="18"/>
+      <FormField name="formonly.d_nombre_fun" colName="d_nombre_fun" fieldId="3" sqlTabName="formonly" text="NOMBRE FUNCIONARIO" noEntry="1" tabIndex="7">
+        <Edit width="18" posY="2" posX="93" gridWidth="18"/>
+      </FormField>
+      <Label text="CARGO" posY="3" posX="2" gridWidth="5"/>
+      <FormField name="formonly.d_cargo" colName="d_cargo" fieldId="4" sqlTabName="formonly" text="CARGO" noEntry="1" tabIndex="8">
+        <Edit width="28" posY="3" posX="37" gridWidth="28"/>
+      </FormField>
+      <Label text="DEPENDENCIA" posY="3" posX="70" gridWidth="11"/>
+      <FormField name="formonly.d_dependencia" colName="d_dependencia" fieldId="5" sqlTabName="formonly" text="DEPENDENCIA" noEntry="1" tabIndex="9">
+        <Edit width="18" posY="3" posX="93" gridWidth="18"/>
+      </FormField>
+    </Grid>
+    <Table pageSize="10" tabName="sr_detalle">
+      <TableColumn name="formonly.t01" colName="t01" fieldId="6" sqlTabName="formonly" text="TIPO DE IDENTIFICACION EMPRESA" noEntry="1" tabIndex="10">
+        <Edit width="28"/>
+      </TableColumn>
+      <TableColumn name="formonly.t02" colName="t02" fieldId="7" sqlTabName="formonly" text="IDENTIFICACION EMPRESA" noEntry="1" tabIndex="11">
+        <Edit width="20"/>
+      </TableColumn>
+      <TableColumn name="formonly.t03" colName="t03" fieldId="8" sqlTabName="formonly" text="NOMBRE DEL REPRESENTANTE" noEntry="1" tabIndex="12">
+        <Edit width="26"/>
+      </TableColumn>
+      <TableColumn name="formonly.t04" colName="t04" fieldId="9" sqlTabName="formonly" text="NUMERO DOCUMENTO REPRESENTANTE" noEntry="1" tabIndex="13">
+        <Edit width="26"/>
+      </TableColumn>
+      <TableColumn name="formonly.t05" colName="t05" fieldId="10" sqlTabName="formonly" text="CODIGO UNICO" noEntry="1" tabIndex="14">
+        <Edit width="14"/>
+      </TableColumn>
+      <TableColumn name="formonly.t06" colName="t06" fieldId="11" sqlTabName="formonly" text="NOMBRE COMERCIO" noEntry="1" tabIndex="15">
+        <Edit width="22"/>
+      </TableColumn>
+      <TableColumn name="formonly.t07" colName="t07" fieldId="12" sqlTabName="formonly" text="DIRECCION" noEntry="1" tabIndex="16">
+        <Edit width="24"/>
+      </TableColumn>
+      <TableColumn name="formonly.t08" colName="t08" fieldId="13" sqlTabName="formonly" text="CIUDAD" noEntry="1" tabIndex="17">
+        <Edit width="14"/>
+      </TableColumn>
+      <TableColumn name="formonly.t09" colName="t09" fieldId="14" sqlTabName="formonly" text="DEPARTAMENTO" noEntry="1" tabIndex="18">
+        <Edit width="16"/>
+      </TableColumn>
+    </Table>
+    <Grid width="147" height="1">
+      <Button name="btn_primero" width="24" text="Primero" posY="0" posX="3" gridWidth="24" tabIndex="19"/>
+      <Button name="btn_anterior" width="24" text="Anterior" posY="0" posX="32" gridWidth="24" tabIndex="20"/>
+      <Button name="btn_siguiente" width="21" text="Siguiente" posY="0" posX="61" gridWidth="21" tabIndex="21"/>
+      <Button name="btn_ultimo" width="18" text="Ultimo" posY="0" posX="87" gridWidth="18" tabIndex="22"/>
+      <Label text="Pagina:" posY="0" posX="111" gridWidth="8"/>
+      <FormField name="formonly.pagina" colName="pagina" fieldId="15" sqlTabName="formonly" noEntry="1" tabIndex="23">
+        <Edit width="26" posY="0" posX="120" gridWidth="26"/>
+      </FormField>
+    </Grid>
+  </VBox>
+  <RecordView tabName="formonly">
+    <Link colName="d_ciudad" fieldIdRef="0"/>
+    <Link colName="d_fecha" fieldIdRef="1"/>
+    <Link colName="d_entidad_sol" fieldIdRef="2"/>
+    <Link colName="d_nombre_fun" fieldIdRef="3"/>
+    <Link colName="d_cargo" fieldIdRef="4"/>
+    <Link colName="d_dependencia" fieldIdRef="5"/>
+    <Link colName="t01" fieldIdRef="6"/>
+    <Link colName="t02" fieldIdRef="7"/>
+    <Link colName="t03" fieldIdRef="8"/>
+    <Link colName="t04" fieldIdRef="9"/>
+    <Link colName="t05" fieldIdRef="10"/>
+    <Link colName="t06" fieldIdRef="11"/>
+    <Link colName="t07" fieldIdRef="12"/>
+    <Link colName="t08" fieldIdRef="13"/>
+    <Link colName="t09" fieldIdRef="14"/>
+    <Link colName="pagina" fieldIdRef="15"/>
+  </RecordView>
+</Form>

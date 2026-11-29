@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Form name="seleccion_plantilla" build="3.10.18" text="REDEBAN" width="93" height="6">
+  <Grid width="93" height="6">
+    <Label name="lab_banco" width="89" text="REDEBAN" posY="0" posX="3" gridWidth="89"/>
+    <Label name="lab_plantilla" width="89" text="Seleccione la plantilla:" posY="1" posX="3" gridWidth="89"/>
+    <FormField name="formonly.plantilla" colName="plantilla" fieldId="0" sqlTabName="formonly" tabIndex="1">
+      <RadioGroup width="89" orientation="vertical" posY="3" posX="3" gridWidth="89">
+        <Item name="OPC-VS-F-014 - REGISTRO MASIVO COMERCIOS ENTRECUENTAS" text="OPC-VS-F-014 - REGISTRO MASIVO COMERCIOS ENTRECUENTAS"/>
+        <Item name="OPC-VS-F-025 - DESVINCULACION DE COMERCIO INDIVIDUAL" text="OPC-VS-F-025 - DESVINCULACION DE COMERCIO INDIVIDUAL"/>
+      </RadioGroup>
+    </FormField>
+    <Button name="btn_abrir" width="29" text="Abrir" posY="5" posX="3" gridWidth="29" tabIndex="2"/>
+    <Button name="btn_salir" width="32" text="Salir" posY="5" posX="37" gridWidth="32" tabIndex="3"/>
+  </Grid>
+  <RecordView tabName="formonly">
+    <Link colName="plantilla" fieldIdRef="0"/>
+  </RecordView>
+</Form>

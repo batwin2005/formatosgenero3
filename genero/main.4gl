@@ -255,6 +255,7 @@ FUNCTION importar_f014()
     CALL g_f014.clear()
     CALL leer_csv_f014(v_csv)
     LET g_filas = g_f014.getLength()
+    DISPLAY "G_FILAS_CSV:",g_filas
     CALL recalcular_paginas()
     CALL log_info(SFMT("Importar F-014: %1 registros", g_filas))
     MESSAGE SFMT("Importados %1 registros.", g_filas)
@@ -332,55 +333,98 @@ FUNCTION seleccionar_formato() RETURNS STRING
 END FUNCTION
 
 FUNCTION leer_csv_f014(p_csv STRING)
-    DEFINE ch        base.Channel
-    DEFINE tk        base.StringTokenizer
-    DEFINE v_lin     STRING
-    DEFINE v_campos  DYNAMIC ARRAY OF STRING
-    DEFINE v_datos   BOOLEAN
-    DEFINE v_idx     INTEGER
-    DEFINE v_k       INTEGER
-    DEFINE v_columnas INTEGER
-    DEFINE v_vacio   BOOLEAN
+
+    DEFINE ch           base.Channel
+    DEFINE tk           base.StringTokenizer
+    DEFINE v_lin        STRING
+    DEFINE v_campos     DYNAMIC ARRAY OF STRING
+    DEFINE v_datos      BOOLEAN
+    DEFINE v_idx        INTEGER
+    DEFINE v_columnas   INTEGER
 
     LET v_datos = FALSE
+
     LET ch = base.Channel.create()
     CALL ch.openFile(p_csv, "r")
 
+    DISPLAY "ARCHIVO CSV: ", p_csv
+
     WHILE TRUE
+
         LET v_lin = ch.readLine()
+
         IF v_lin IS NULL THEN
             EXIT WHILE
         END IF
 
+        DISPLAY "LINEA LEIDA:[", v_lin, "]"
+
         IF NOT v_datos THEN
-            IF v_lin MATCHES "*NOMBRE COMERCIO*" THEN
+
+            IF v_lin MATCHES "FECHA SOLICITUD*" THEN
+
+                DISPLAY "CABECERA ENCONTRADA"
+
                 LET v_datos = TRUE
+
                 CALL v_campos.clear()
-                LET tk = base.StringTokenizer.createExt(v_lin, ";", "\\", TRUE)
+
+                LET tk = base.StringTokenizer.createExt(
+                    v_lin,
+                    ";",
+                    "\\",
+                    TRUE
+                )
+
                 WHILE tk.hasMoreTokens()
-                    LET v_campos[v_campos.getLength() + 1] = tk.nextToken()
+                    LET v_campos[v_campos.getLength()+1] = tk.nextToken()
                 END WHILE
+
                 LET v_columnas = v_campos.getLength()
+
+                DISPLAY "COLUMNAS CABECERA: ", v_columnas
+
             END IF
+
         ELSE
+
             CALL v_campos.clear()
-            LET tk = base.StringTokenizer.createExt(v_lin, ";", "\\", TRUE)
+
+            LET tk = base.StringTokenizer.createExt(
+                v_lin,
+                ";",
+                "\\",
+                TRUE
+            )
+
             WHILE tk.hasMoreTokens()
-                LET v_campos[v_campos.getLength() + 1] = tk.nextToken()
+                LET v_campos[v_campos.getLength()+1] = tk.nextToken()
             END WHILE
+
+            -- Normalizar cantidad de columnas
+
+            WHILE v_campos.getLength() > v_columnas
+                CALL v_campos.deleteElement(
+                    v_campos.getLength()
+                )
+            END WHILE
+
             WHILE v_campos.getLength() < v_columnas
-                LET v_campos[v_campos.getLength() + 1] = ""
+                LET v_campos[v_campos.getLength()+1] = ""
             END WHILE
 
-            LET v_vacio = TRUE
-            FOR v_k = 1 TO v_campos.getLength()
-                IF v_campos[v_k] <> "" THEN
-                    LET v_vacio = FALSE
-                END IF
-            END FOR
+            DISPLAY "COLUMNAS DATOS: ", v_campos.getLength()
 
-            IF NOT v_vacio THEN
+            DISPLAY "F01=", v_campos[1]
+            DISPLAY "F02=", v_campos[2]
+            DISPLAY "F03=", v_campos[3]
+
+            IF v_campos.getLength() = v_columnas THEN
+
                 LET v_idx = g_f014.getLength() + 1
+
+                DISPLAY "INSERTANDO REGISTRO: ", v_idx
+
                 LET g_f014[v_idx].f01 = v_campos[1]
                 LET g_f014[v_idx].f02 = v_campos[2]
                 LET g_f014[v_idx].f03 = v_campos[3]
@@ -407,95 +451,175 @@ FUNCTION leer_csv_f014(p_csv STRING)
                 LET g_f014[v_idx].f24 = v_campos[24]
                 LET g_f014[v_idx].f25 = v_campos[25]
                 LET g_f014[v_idx].f26 = v_campos[26]
+
+            ELSE
+
+                DISPLAY "ERROR: CANTIDAD DE COLUMNAS INVALIDA"
+                DISPLAY v_lin
+
             END IF
+
         END IF
+
     END WHILE
 
     CALL ch.close()
+
+    DISPLAY "TOTAL REGISTROS CARGADOS: ", g_f014.getLength()
+
 END FUNCTION
 
 FUNCTION leer_csv_f025(p_csv STRING)
-    DEFINE ch        base.Channel
-    DEFINE tk        base.StringTokenizer
-    DEFINE v_lin     STRING
-    DEFINE v_campos  DYNAMIC ARRAY OF STRING
-    DEFINE v_datos   BOOLEAN
-    DEFINE v_idx     INTEGER
-    DEFINE v_k       INTEGER
-    DEFINE v_tot     INTEGER
-    DEFINE v_base    INTEGER
+
+    DEFINE ch          base.Channel
+    DEFINE tk          base.StringTokenizer
+    DEFINE v_lin       STRING
+    DEFINE v_campos    DYNAMIC ARRAY OF STRING
+    DEFINE v_datos     BOOLEAN
+    DEFINE v_idx       INTEGER
+    DEFINE v_k         INTEGER
+    DEFINE v_tot       INTEGER
+    DEFINE v_base      INTEGER
+    DEFINE v_columnas  INTEGER
 
     LET v_datos = FALSE
     LET v_base = 1
+    LET v_columnas = 0
+
     LET g_f025_ciudad = ""
     LET g_f025_fecha = ""
     LET g_f025_entidad_sol = ""
     LET g_f025_nombre_fun = ""
     LET g_f025_cargo = ""
     LET g_f025_dependencia = ""
+
     LET ch = base.Channel.create()
     CALL ch.openFile(p_csv, "r")
 
+    DISPLAY "ARCHIVO CSV: ", p_csv
+
     WHILE TRUE
+
         LET v_lin = ch.readLine()
+
         IF v_lin IS NULL THEN
             EXIT WHILE
         END IF
 
+        DISPLAY "LINEA:[", v_lin, "]"
+
         IF NOT v_datos THEN
+
             CALL v_campos.clear()
-            LET tk = base.StringTokenizer.createExt(v_lin, ";", "\\", TRUE)
+
+            LET tk = base.StringTokenizer.createExt(
+                v_lin,
+                ";",
+                "\\",
+                TRUE
+            )
+
             WHILE tk.hasMoreTokens()
                 LET v_campos[v_campos.getLength() + 1] = tk.nextToken()
             END WHILE
+
             IF v_lin MATCHES "*TIPO DE IDENTIFICACION EMPRESA*" THEN
+
+                DISPLAY "CABECERA F025 ENCONTRADA"
+
                 LET v_datos = TRUE
-                LET v_tot = v_campos.getLength()
-                FOR v_k = 1 TO v_tot
-                    IF v_campos[v_k] MATCHES "*TIPO DE IDENTIFICACION EMPRESA*" THEN
+
+                LET v_columnas = v_campos.getLength()
+
+                DISPLAY "COLUMNAS CABECERA=", v_columnas
+
+                FOR v_k = 1 TO v_columnas
+
+                    IF v_campos[v_k]
+                        MATCHES "*TIPO DE IDENTIFICACION EMPRESA*" THEN
+
                         LET v_base = v_k
+
+                        DISPLAY "V_BASE=", v_base
+
                     END IF
+
                 END FOR
+
             ELSE
+
                 LET v_tot = v_campos.getLength()
+
                 FOR v_k = 1 TO v_tot - 1
-                    IF TRIM(v_campos[v_k]) = "CIUDAD" THEN
-                        LET g_f025_ciudad = TRIM(v_campos[v_k + 1])
-                    ELSE
-                        IF TRIM(v_campos[v_k]) = "FECHA" THEN
-                            LET g_f025_fecha = TRIM(v_campos[v_k + 1])
-                        ELSE
-                            IF TRIM(v_campos[v_k]) = "ENTIDAD SOLICITANTE" THEN
-                                LET g_f025_entidad_sol = TRIM(v_campos[v_k + 1])
-                            ELSE
-                                IF TRIM(v_campos[v_k]) = "NOMBRE FUNCIONARIO" THEN
-                                    LET g_f025_nombre_fun = TRIM(v_campos[v_k + 1])
-                                ELSE
-                                    IF TRIM(v_campos[v_k]) = "CARGO" THEN
-                                        LET g_f025_cargo = TRIM(v_campos[v_k + 1])
-                                    ELSE
-                                        IF TRIM(v_campos[v_k]) = "DEPENDENCIA" THEN
-                                            LET g_f025_dependencia = TRIM(v_campos[v_k + 1])
-                                        END IF
-                                    END IF
-                                END IF
-                            END IF
-                        END IF
+
+                    IF v_campos[v_k] = "CIUDAD" THEN
+                        LET g_f025_ciudad = v_campos[v_k + 1]
                     END IF
+
+                    IF v_campos[v_k] = "FECHA" THEN
+                        LET g_f025_fecha = v_campos[v_k + 1]
+                    END IF
+
+                    IF v_campos[v_k] = "ENTIDAD SOLICITANTE" THEN
+                        LET g_f025_entidad_sol = v_campos[v_k + 1]
+                    END IF
+
+                    IF v_campos[v_k] = "NOMBRE FUNCIONARIO" THEN
+                        LET g_f025_nombre_fun = v_campos[v_k + 1]
+                    END IF
+
+                    IF v_campos[v_k] = "CARGO" THEN
+                        LET g_f025_cargo = v_campos[v_k + 1]
+                    END IF
+
+                    IF v_campos[v_k] = "DEPENDENCIA" THEN
+                        LET g_f025_dependencia = v_campos[v_k + 1]
+                    END IF
+
                 END FOR
+
             END IF
+
         ELSE
+
             CALL v_campos.clear()
-            LET tk = base.StringTokenizer.createExt(v_lin, ";", "\\", TRUE)
+
+            LET tk = base.StringTokenizer.createExt(
+                v_lin,
+                ";",
+                "\\",
+                TRUE
+            )
+
             WHILE tk.hasMoreTokens()
                 LET v_campos[v_campos.getLength() + 1] = tk.nextToken()
             END WHILE
-            WHILE v_campos.getLength() < v_base + 9
+
+            -- Normalizar columnas
+
+            WHILE v_campos.getLength() > v_columnas
+                CALL v_campos.deleteElement(
+                    v_campos.getLength()
+                )
+            END WHILE
+
+            WHILE v_campos.getLength() < v_columnas
                 LET v_campos[v_campos.getLength() + 1] = ""
             END WHILE
 
-            IF v_campos[v_base] <> "" OR v_campos[v_base + 4] <> "" THEN
+            DISPLAY "COLUMNAS DATOS=", v_campos.getLength()
+            DISPLAY "BASE=", v_base
+            DISPLAY "T01=", v_campos[v_base]
+            DISPLAY "T05=", v_campos[v_base + 4]
+
+            --IF v_campos[v_base] <> ""
+            --OR v_campos[v_base + 4] <> "" THEN
+                DISPLAY "VALIDANDO REGISTRO"
+                
                 LET v_idx = g_f025.getLength() + 1
+
+                DISPLAY "INSERTANDO F025=", v_idx
+
                 LET g_f025[v_idx].t01 = v_campos[v_base]
                 LET g_f025[v_idx].t02 = v_campos[v_base + 1]
                 LET g_f025[v_idx].t03 = v_campos[v_base + 2]
@@ -505,12 +629,19 @@ FUNCTION leer_csv_f025(p_csv STRING)
                 LET g_f025[v_idx].t07 = v_campos[v_base + 6]
                 LET g_f025[v_idx].t08 = v_campos[v_base + 7]
                 LET g_f025[v_idx].t09 = v_campos[v_base + 8]
-            END IF
+
+            --END IF
+
         END IF
+
     END WHILE
 
     CALL ch.close()
+
+    DISPLAY "TOTAL F025=", g_f025.getLength()
+
 END FUNCTION
+
 
 FUNCTION recalcular_paginas()
     IF g_filas < 1 THEN
