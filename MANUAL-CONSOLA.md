@@ -12,6 +12,64 @@ Si Java no está en `PATH`, reemplaza `java` por la ruta completa, por ejemplo:
 
 ---
 
+## Antes de empezar: abrir la terminal en la carpeta del proyecto
+
+Abre una terminal (CMD en Windows, Terminal en Linux) y **cambia al directorio del proyecto**. El nombre de la carpeta es `formatosgenero`.
+
+### Windows (CMD)
+
+```bat
+cd /d E:\repos\formatosgenero
+```
+
+`cd /d` cambia de unidad (`E:`) y de carpeta a la vez. Para comprobar que estás ahí:
+
+```bat
+cd
+dir convertidores
+```
+
+Debes ver las carpetas `01-xlsm-a-xml2003`, `02-xlsm-a-csv`, etc.
+
+### Linux
+
+```bash
+cd /ruta/al/repo/formatosgenero
+```
+
+Para comprobar:
+
+```bash
+pwd
+ls convertidores
+```
+
+### Nombre exacto de cada JAR
+
+Los JARs están dentro de `convertidores/<carpeta>/` y se llaman así:
+
+| JAR | Ruta desde la raíz del proyecto | Nombre del archivo |
+|---|---|---|
+| 01 | `convertidores\01-xlsm-a-xml2003\` | `convertidor-xlsm-xml2003.jar` |
+| 02 | `convertidores\02-xlsm-a-csv\` | `convertidor-xlsm-csv.jar` |
+| 03 | `convertidores\03-xlsm-a-html\` | `convertidor-xlsm-html.jar` |
+| 04 | `convertidores\04-xlsm-a-pdf\` | `convertidor-xlsm-pdf.jar` |
+| 05 | `convertidores\05-csv-a-xlsm\` | `convertidor-csv-xlsm.jar` |
+| 06 | `convertidores\06-bcs-a-xlsx\` | `convertidor-bcs-xlsx.jar` |
+
+En los comandos de este manual se usa la ruta completa desde `REPO`, así que **no es necesario entrar a cada subcarpeta**: basta con estar en la raíz del proyecto (o usar `REPO`).
+
+Si prefieres entrar a la carpeta del JAR y usar solo el nombre:
+
+```bat
+cd /d E:\repos\formatosgenero\convertidores\06-bcs-a-xlsx
+java -jar convertidor-bcs-xlsx.jar --sin-validaciones ...
+```
+
+Pero ojo: los argumentos de rutas (plantillas, CSV, salidas) entonces deben escribirse completos o relativos a esa carpeta. Por eso es más fácil quedarse en la raíz y usar `%REPO%`.
+
+---
+
 ## Paso 1 — Importar los BCS (JAR 6)
 
 Este paso normaliza los CSV de `data_importada/BCS` y genera el libro de trabajo que usarán los demás JARs.
