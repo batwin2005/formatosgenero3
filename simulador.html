@@ -154,6 +154,7 @@
           <label><input type="radio" name="fmt" value="CSV"> CSV</label>
           <label><input type="radio" name="fmt" value="HTML"> HTML</label>
           <label><input type="radio" name="fmt" value="PDF"> PDF</label>
+          <label><input type="radio" name="fmt" value="EXCEL"> EXCEL</label>
         </div>
         <div class="row">
           <button onclick="fmtAceptar()">Aceptar</button>
@@ -191,10 +192,10 @@
     <pre id="logview"></pre>
     <h2>RESULTADOS REALES GENERADOS</h2>
     <div class="note">
-      <a href="genero/datos/EXPORTAR/HTML/BCS-F-014.html" target="_blank">Ver HTML F-014 real</a><br>
-      <a href="genero/datos/EXPORTAR/HTML/BCS-F-025.html" target="_blank">Ver HTML F-025 real</a><br>
-      <a href="genero/datos/EXPORTAR/PDF/BCS-F-014.pdf" target="_blank">Ver PDF F-014 real</a><br>
-      <a href="genero/datos/EXPORTAR/PDF/BCS-F-025.pdf" target="_blank">Ver PDF F-025 real</a>
+      <a id="link-html-14" href="genero/datos/EXPORTAR/HTML/BCS-f014-20261127.html" target="_blank">Ver HTML F-014 real</a><br>
+      <a id="link-html-25" href="genero/datos/EXPORTAR/HTML/BCS-f025-20261127.html" target="_blank">Ver HTML F-025 real</a><br>
+      <a id="link-pdf-14" href="genero/datos/EXPORTAR/PDF/BCS-f014-20261127.pdf" target="_blank">Ver PDF F-014 real</a><br>
+      <a id="link-pdf-25" href="genero/datos/EXPORTAR/PDF/BCS-f025-20261127.pdf" target="_blank">Ver PDF F-025 real</a>
     </div>
   </div>
 
@@ -264,6 +265,8 @@ function draw(tid,titles,pgid){
 
 async function importar(cod,todo){
   codigo=cod; todos=todo;
+  let filasReales = null;
+  let metaReal = null;
   const pref=cod==="F-014"?"f014":"f025";
   baseExportar = todo ? ("BCS-"+pref+"-20260101-20261231") : ("BCS-"+pref+"-20261127");
   const msg=document.getElementById(cod==="F-014"?"m14":"m25");
@@ -283,8 +286,10 @@ async function importar(cod,todo){
         msg.style.color="#f87171"; msg.textContent="Error real: "+(j.error||j.salida);
         tr("e","[REAL] "+(j.error||j.salida)); return;
       }
-      baseExportar=j.base||baseExportar;
-      tr("f","[REAL] "+j.salida.replace(/\n/g," | "));
+      baseExportar=j.base;
+      filasReales=j.filas||null;
+      metaReal=j.metadatos||null;
+      tr("f","[REAL] origen="+j.origen+" "+j.salida.replace(/\n/g," | "));
       tr("f","[REAL] BCS="+j.archivos+" xlsx="+j.xlsx);
     }catch(e){
       msg.style.color="#f87171"; msg.textContent="Sin servidor local (use py servidor_simulador.py)";
@@ -299,17 +304,20 @@ async function importar(cod,todo){
     tr("f","BCS normalizado -> genero\\datos\\IMPORTAR\\CSV\\ENTRADA OPC-VS-"+cod+".csv");
     tr("f","Libro generado -> genero\\datos\\IMPORTAR\\XLSX\\ENTRADA OPC-VS-"+cod+".xlsx");
   }
-  rows = (cod==="F-014"?R14:R25).slice(); pg=1;
+  rows = (filasReales && filasReales.length)
+    ? filasReales : (cod==="F-014"?R14:R25).slice();
+  pg=1;
   document.getElementById("csvview").textContent =
     "PLANTILLA / cabecera de plantillas\\CSV\\ENTRADA OPC-VS-"+cod+".csv\\n"+
     "..."+(rows[0]?(cod==="F-014"?rows[0][0]:rows[0][1]):"")+" ...("+rows.length+" filas normalizadas)";
   if(cod==="F-025"){
-    document.getElementById("d_ciudad").textContent="";
-    document.getElementById("d_fecha").textContent="27-11-2026";
-    document.getElementById("d_entidad_sol").textContent="";
-    document.getElementById("d_nombre_fun").textContent="";
-    document.getElementById("d_cargo").textContent="";
-    document.getElementById("d_dependencia").textContent="";
+    const mt = metaReal || {};
+    document.getElementById("d_ciudad").textContent=mt["CIUDAD"]||"";
+    document.getElementById("d_fecha").textContent=mt["FECHA"]||"";
+    document.getElementById("d_entidad_sol").textContent=mt["ENTIDAD SOLICITANTE"]||"";
+    document.getElementById("d_nombre_fun").textContent=mt["NOMBRE FUNCIONARIO"]||"";
+    document.getElementById("d_cargo").textContent=mt["CARGO"]||"";
+    document.getElementById("d_dependencia").textContent=mt["DEPENDENCIA"]||"";
     draw("tb25",T25,"pg25");
   } else draw("tb14",T14,"pg14");
   msg.style.color="#4ade80";
@@ -324,9 +332,12 @@ function volverForm(){ show(codigo==="F-014"?"sc_f14":"sc_f25"); }
 
 async function fmtAceptar(){
   const fmt=val("fmt");
-  const ext={XML:".xml",CSV:".csv",HTML:".html",PDF:".pdf"}[fmt];
-  const jar={XML:"01-xlsm-a-xml2003\\convertidor-xlsm-xml2003.jar",CSV:"02-xlsm-a-csv\\convertidor-xlsm-csv.jar",HTML:"03-xlsm-a-html\\convertidor-xlsm-html.jar",PDF:"04-xlsm-a-pdf\\convertidor-xlsm-pdf.jar"}[fmt];
+  const ext={XML:".xml",CSV:".csv",HTML:".html",PDF:".pdf",XLSX:".xlsx",EXCEL:".xlsx + .xlsm"}[fmt];
+  const jar={XML:"01-xlsm-a-xml2003\\convertidor-xlsm-xml2003.jar",CSV:"02-xlsm-a-csv\\convertidor-xlsm-csv.jar",HTML:"03-xlsm-a-html\\convertidor-xlsm-html.jar",PDF:"04-xlsm-a-pdf\\convertidor-xlsm-pdf.jar",XLSX:"copia del libro activo",EXCEL:"copia + JAR 05 con plantilla de macros"}[fmt];
   const nombre=(baseExportar||("ENTRADA OPC-VS-"+codigo))+ext;
+  let nombreFinal=nombre;
+  let mensajeFinal=null;
+  let hayRechazos=false;
   const cmd='java -jar "'+ROOT+'\\convertidores\\'+jar+'" "'+ROOT+'\\genero\\datos\\IMPORTAR\\XLSX\\ENTRADA OPC-VS-'+codigo+'.xlsx" "..."';
   document.getElementById("cmdview").textContent=cmd;
   tr("c",cmd);
@@ -338,7 +349,27 @@ async function fmtAceptar(){
         body:JSON.stringify({codigo:codigo,formato:fmt,base:baseExportar})});
       const j=await resp.json();
       if(!j.ok){ tr("e","[REAL] "+(j.error||j.salida)); }
-      else{ tr("f","[REAL] "+j.salida.replace(/\n/g," | ")); tr("f","[REAL] archivo="+j.archivo); }
+      else{
+        nombreFinal=j.archivo.split("\\").pop();
+        const suf=codigo==="F-014"?"14":"25";
+        const extLink=fmt==="PDF"?"pdf":(fmt==="HTML"?"html":null);
+        if(extLink){
+          const enlace=document.getElementById("link-"+extLink+"-"+suf);
+          if(enlace) enlace.href="genero/datos/EXPORTAR/"+fmt+"/"+nombreFinal;
+        }
+        if(j.archivos && j.archivos.length>1){
+          mensajeFinal="Generados: "+j.archivos.map(x=>x.split("\\").pop()).join(" | ");
+        }
+        if(j.rechazados > 0){
+          hayRechazos=true;
+          const nombreRech=(j.archivo_rechazados||"").split("\\").pop();
+          mensajeFinal="Generados XLSX y XLSM. "+j.rechazados+
+            " fila(s) rechazada(s) en XLSM: "+nombreRech;
+          tr("e","[REAL] XLSM rechazos="+j.rechazados+" archivo="+j.archivo_rechazados);
+        }
+        tr("f","[REAL] "+j.salida.replace(/\n/g," | "));
+        tr("f","[REAL] archivos="+(j.archivos||[j.archivo]).join(" , "));
+      }
     }catch(e){ tr("e","No se pudo conectar con el servidor local"); }
   } else {
     tr("f","Hoja usada: hoja de datos (sin AYUDA)");
@@ -346,7 +377,8 @@ async function fmtAceptar(){
   }
   show(codigo==="F-014"?"sc_f14":"sc_f25");
   const m=document.getElementById(codigo==="F-014"?"m14":"m25");
-  m.style.color="#4ade80"; m.textContent="Generado: EXPORTAR\\"+fmt+"\\"+nombre;
+  m.style.color=hayRechazos?"#fb923c":"#4ade80";
+  m.textContent=mensajeFinal||("Generado: EXPORTAR\\"+fmt+"\\"+nombreFinal);
 }
 
 function salirForm(){ rows=[]; pg=1; show("sc_pla"); tr("f","ON ACTION btn_salir -> EXIT DIALOG; CLOSE FORM"); }

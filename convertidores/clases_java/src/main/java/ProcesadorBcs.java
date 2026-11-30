@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -107,14 +108,27 @@ public final class ProcesadorBcs {
         }
         List<String> columnasSalida = plantillaFilas.get(cabeceraPlantilla);
 
+        Map<String, String> metadatos = new HashMap<>();
+        for (Path bcs : archivos) {
+            metadatos.putAll(metadatosDe(bcs, formato));
+        }
+
         List<List<String>> resultado = new ArrayList<>();
         for (int i = 0; i < cabeceraPlantilla; i++) {
             List<String> fila = new ArrayList<>(plantillaFilas.get(i));
-            if (formato.equals("F-025") && normalizar(valor(fila, 2)).equals("fecha")) {
-                while (fila.size() < 4) {
-                    fila.add("");
+            if (formato.equals("F-025")) {
+                String clave = normalizar(valor(fila, 2));
+                if (CLAVES_METADATO.contains(clave)) {
+                    while (fila.size() < 4) {
+                        fila.add("");
+                    }
+                    String contenido = metadatos.get(clave);
+                    if (clave.equals("fecha") && (contenido == null
+                            || contenido.isEmpty())) {
+                        contenido = fechaAExcel(fechaArchivo);
+                    }
+                    fila.set(3, contenido == null ? "" : contenido);
                 }
-                fila.set(3, fechaAExcel(fechaArchivo));
             }
             resultado.add(fila);
         }
@@ -223,6 +237,29 @@ public final class ProcesadorBcs {
         escribirCsv(reporte, filas);
     }
 
+    private static final List<String> CLAVES_METADATO = Arrays.asList(
+            "ciudad", "fecha", "entidad solicitante", "nombre funcionario",
+            "cargo", "dependencia");
+
+    private static Map<String, String> metadatosDe(Path bcs, String formato)
+            throws Exception {
+        Map<String, String> resultado = new HashMap<>();
+        List<List<String>> filas = parseCsv(new String(
+                Files.readAllBytes(bcs), StandardCharsets.UTF_8));
+        int cabecera = indiceCabeceraBcs(filas, formato);
+        int limite = cabecera < 0 ? filas.size() : cabecera;
+        for (int i = 0; i < limite; i++) {
+            List<String> fila = filas.get(i);
+            for (int j = 0; j + 1 < fila.size(); j++) {
+                String clave = normalizar(fila.get(j));
+                if (CLAVES_METADATO.contains(clave)) {
+                    resultado.put(clave, fila.get(j + 1).trim());
+                }
+            }
+        }
+        return resultado;
+    }
+
     private static String fechaDelNombre(String nombre) {
         Matcher matcher = FECHA_NOMBRE.matcher(nombre);
         if (!matcher.matches()) {
@@ -250,7 +287,7 @@ public final class ProcesadorBcs {
                 : "tipo de identificacion";
         for (int i = 0; i < filas.size(); i++) {
             for (String campo : filas.get(i)) {
-                if (normalizar(campo).equals(buscado)) {
+                if (normalizar(campo).startsWith(buscado)) {
                     return i;
                 }
             }
@@ -283,17 +320,22 @@ public final class ProcesadorBcs {
             return izquierda(resultado, 2);
         }
         if (cabecera.equals("ciudad1") || cabecera.equals("ciudad2")) {
+            if (resultado.matches("[0-9]{5}")) {
+                return resultado;
+            }
             String depto = cabecera.equals("ciudad1") ? "depto1" : "depto2";
             Integer indice = columnas.get(depto);
             String codigoDepto = indice == null ? "" : valor(fila, indice).trim();
             return izquierda(codigoDepto, 2) + izquierda(resultado, 3);
         }
         if (cabecera.startsWith("direccion")) {
-            String direccion = sinTildes(resultado.toUpperCase(Locale.ROOT));
+            String direccion = sinTildes(resultado.toUpperCase(Locale.ROOT))
+                    .replace(',', ' ').replace('.', ' ')
+                    .replaceAll("\\s+", " ").trim();
             Matcher via = DIRECCION_VIA.matcher(direccion);
             if (via.matches()) {
-                direccion = via.group(1) + via.group(2) + " #" + via.group(4)
-                        + " " + via.group(3);
+                direccion = via.group(1) + via.group(2) + via.group(3)
+                        + " #" + via.group(4);
             }
             Matcher interna = DIRECCION_INTERNA.matcher(direccion);
             if (interna.matches()) {

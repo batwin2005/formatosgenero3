@@ -946,7 +946,7 @@ public final class ConvertidorXlsmXml2003 {
                                  List<Imagen> imagenes) throws Exception {
         final double pageWidth = 842;
         final double pageHeight = 595;
-        final double margin = 28;
+        final double margin = 12;
         final double usableWidth = pageWidth - margin * 2;
         final double baseFontSize = 8;
         int lastColumn = lastColumn(sheet);
@@ -976,11 +976,24 @@ public final class ConvertidorXlsmXml2003 {
                 }
             }
         }
+        for (int column = 1; column <= lastColumn; column++) {
+            boolean conValor = false;
+            for (Row row : sheet.rows.values()) {
+                Cell cell = row.cells.get(column);
+                if (cell != null && cell.value != null && !cell.value.isEmpty()) {
+                    conValor = true;
+                    break;
+                }
+            }
+            if (!conValor) {
+                columnWidths[column] = 0;
+            }
+        }
         double tableWidth = 0;
         for (int column = 1; column <= lastColumn; column++) {
             tableWidth += columnWidths[column];
         }
-        double scale = Math.min(1, usableWidth / Math.max(1, tableWidth));
+        double scale = usableWidth / Math.max(1, tableWidth);
         double fontSize = baseFontSize * scale;
         double lineHeight = Math.max(5, fontSize * 1.15);
         double[] scaledWidths = new double[lastColumn + 1];
@@ -990,9 +1003,24 @@ public final class ConvertidorXlsmXml2003 {
         int headerRow = findHeaderRow(sheet);
         List<PdfRow> rows = new ArrayList<>();
         for (Row row : sheet.rows.values()) {
-            rows.add(new PdfRow(row, pdfRowHeight(sheet, styles, row, scaledWidths,
-                    fontSize, lastColumn),
-                    row.index == headerRow));
+            double altura = pdfRowHeight(sheet, styles, row, scaledWidths,
+                    fontSize, lastColumn);
+            if (row.index == 1) {
+                altura = Math.max(altura, 8);
+            } else if (row.index == 2) {
+                altura = Math.max(altura, 22);
+            } else if (row.index == 3) {
+                altura = Math.max(altura, 12);
+            }
+            if (filaContiene(row, "DETALLE DE COMERCIOS")) {
+                altura = Math.max(altura, 16);
+            } else if (row.index > 3 && headerRow > 0 && row.index < headerRow) {
+                altura = 12;
+            }
+            if (row.index == headerRow) {
+                altura = Math.max(altura, 28);
+            }
+            rows.add(new PdfRow(row, altura, row.index == headerRow));
         }
 
         List<byte[]> objetosImagen = new ArrayList<>();
@@ -1001,7 +1029,7 @@ public final class ConvertidorXlsmXml2003 {
         if (!imagenes.isEmpty()) {
             Imagen imagen = imagenes.get(0);
             byte[] jpeg = convertirAJpeg(imagen);
-            double escala = Math.min(1, 160.0 / Math.max(1, imagen.width));
+            double escala = Math.min(1, 125.0 / Math.max(1, imagen.width));
             anchoLogo = imagen.width * escala;
             altoLogo = imagen.height * escala;
             objetosImagen.add(objetoImagen(jpeg, imagen.width, imagen.height));
@@ -1064,7 +1092,7 @@ public final class ConvertidorXlsmXml2003 {
                 + " /Height " + alto + " /ColorSpace /DeviceRGB /BitsPerComponent 8"
                 + " /Filter /DCTDecode /Length " + jpeg.length + " >>\nstream\n"));
         salida.write(jpeg);
-        salida.write(bytes("\nendstream"));
+        salida.write(bytes("endstream"));
         return salida.toByteArray();
     }
 
@@ -1104,10 +1132,10 @@ public final class ConvertidorXlsmXml2003 {
                 double cellFontSize = pdfFontSize(styles, style, fontSize);
                 int charLimit = Math.max(1,
                         (int) (Math.max(5, cellWidth - 6)
-                                / Math.max(1, cellFontSize * 0.48)));
+                                / Math.max(1, cellFontSize * 0.62)));
                 int lineCount = wrapText(value, charLimit).size();
                 maxHeight = Math.max(maxHeight,
-                        lineCount * Math.max(5, cellFontSize * 1.15) + 4);
+                        lineCount * Math.max(5, cellFontSize * 1.15) + 8);
             }
         }
         return maxHeight;
@@ -1120,11 +1148,81 @@ public final class ConvertidorXlsmXml2003 {
                                         int referenciaImagen, double anchoImagen,
                                         double altoImagen) throws Exception {
         StringBuilder content = new StringBuilder();
-        double y = pageHeight - margin - desplazamiento;
+        double margenArriba = 8;
+        double y = pageHeight - margenArriba - desplazamiento;
+        double anchoTotal = 0;
+        for (int columna = 1; columna <= lastColumn; columna++) {
+            anchoTotal += widths[columna];
+        }
+        double sangriaMeta = 14;
+        double yLineaOpc = -1;
+        int filaEncabezado = -1;
+        for (PdfRow r : rows) {
+            if (r.header) {
+                filaEncabezado = r.row.index;
+                break;
+            }
+        }
         for (PdfRow pdfRow : rows) {
             Row row = pdfRow.row;
+            if (!tieneValor(row) && !pdfRow.header) {
+                continue;
+            }
+            boolean esTitulo = row.index == 2;
+            boolean esOpc = row.index == 3;
+            boolean esBanda = filaEncabezado > 0 && row.index < filaEncabezado
+                    && filaContiene(row, "DETALLE DE COMERCIOS");
+            boolean esMetadata = filaEncabezado > 0 && row.index < filaEncabezado
+                    && !esTitulo && !esOpc && !esBanda;
+            int columnaEtiqueta = esMetadata ? primeraColumnaConValor(row) : 0;
             double x = margin;
             double bottom = y - pdfRow.height;
+            if (row.index == 5) {
+                y -= 5;
+                bottom -= 5;
+            }
+            if (esBanda) {
+                y -= 2;
+                bottom -= 2;
+            }
+            if (esBanda) {
+                if (yLineaOpc > 0) {
+                    content.append("0 0 0 RG 0.6 w ")
+                            .append(pdfNumber(margin)).append(' ')
+                            .append(pdfNumber(bottom + pdfRow.height)).append(" m ")
+                            .append(pdfNumber(margin)).append(' ')
+                            .append(pdfNumber(yLineaOpc)).append(" l S\n")
+                            .append(pdfNumber(margin + anchoTotal)).append(' ')
+                            .append(pdfNumber(bottom + pdfRow.height)).append(" m ")
+                            .append(pdfNumber(margin + anchoTotal)).append(' ')
+                            .append(pdfNumber(yLineaOpc)).append(" l S\n");
+                }
+                content.append("0.16 0.38 0.65 rg ")
+                        .append(pdfNumber(margin)).append(' ')
+                        .append(pdfNumber(bottom)).append(' ')
+                        .append(pdfNumber(anchoTotal)).append(' ')
+                        .append(pdfNumber(pdfRow.height)).append(" re f\n");
+            }
+            if (esTitulo) {
+                double divisionX = margin + anchoImagen + 10;
+                content.append("0 0 0 RG 0.6 w ")
+                        .append(pdfNumber(margin)).append(' ')
+                        .append(pdfNumber(bottom)).append(' ')
+                        .append(pdfNumber(anchoTotal)).append(' ')
+                        .append(pdfNumber(pageHeight - margenArriba - bottom)).append(" re S\n")
+                        .append(pdfNumber(divisionX)).append(' ')
+                        .append(pdfNumber(bottom)).append(" m ")
+                        .append(pdfNumber(divisionX)).append(' ')
+                        .append(pdfNumber(pageHeight - margenArriba)).append(" l S\n");
+            }
+            if (esOpc) {
+                yLineaOpc = bottom;
+                content.append("0 0 0 RG 0.6 w ")
+                        .append(pdfNumber(margin)).append(' ')
+                        .append(pdfNumber(bottom)).append(" m ")
+                        .append(pdfNumber(margin + anchoTotal)).append(' ')
+                        .append(pdfNumber(bottom)).append(" l S\n");
+            }
             for (int column = 1; column <= lastColumn; column++) {
                 if (isMergedChild(sheet, row.index, column)) {
                     continue;
@@ -1132,54 +1230,97 @@ public final class ConvertidorXlsmXml2003 {
                 Cell cell = row.cells.get(column);
                 Merge merge = sheet.merges.get(key(row.index, column));
                 double cellWidth = mergedWidth(widths, column, merge);
+                if (cellWidth <= 0) {
+                    continue;
+                }
                 CellStyle style = styles.styleAt(cell == null ? 0 : cell.style);
-                String fillColor = pdfFillColor(styles, style);
-                if (fillColor != null) {
-                    content.append(fillColor).append(" rg ")
+                if (!esTitulo && !esOpc && !esMetadata && !esBanda) {
+                    String fillColor = pdfFillColor(styles, style);
+                    if (fillColor != null) {
+                        content.append(fillColor).append(" rg ")
+                                .append(pdfNumber(x)).append(' ')
+                                .append(pdfNumber(bottom)).append(' ')
+                                .append(pdfNumber(cellWidth)).append(' ')
+                                .append(pdfNumber(pdfRow.height)).append(" re f\n");
+                    }
+                    content.append("0 0 0 RG 0.35 w ")
                             .append(pdfNumber(x)).append(' ')
                             .append(pdfNumber(bottom)).append(' ')
                             .append(pdfNumber(cellWidth)).append(' ')
-                            .append(pdfNumber(pdfRow.height)).append(" re f\n");
+                            .append(pdfNumber(pdfRow.height)).append(" re S\n");
                 }
-                String borderColor = pdfBorderColor(styles, style);
-                if (borderColor == null) {
-                    borderColor = "0.55 G ";
-                } else {
-                    borderColor += " RG ";
+                if (esMetadata && column == columnaEtiqueta + 1 && cell != null
+                        && cell.value != null && !cell.value.isEmpty()) {
+                    content.append("0.40 0.40 0.40 RG 0.5 w ")
+                            .append(pdfNumber(x - sangriaMeta)).append(' ')
+                            .append(pdfNumber(bottom - 2)).append(" m ")
+                            .append(pdfNumber(x - sangriaMeta + 198)).append(' ')
+                            .append(pdfNumber(bottom - 2)).append(" l S\n");
                 }
-                content.append(borderColor).append("0.35 w ")
-                        .append(pdfNumber(x)).append(' ')
-                        .append(pdfNumber(bottom)).append(' ')
-                        .append(pdfNumber(cellWidth)).append(' ')
-                        .append(pdfNumber(pdfRow.height)).append(" re S\n");
                 if (cell != null && cell.value != null && !cell.value.isEmpty()) {
                     String value = displayValue(cell);
                     double textSize = pdfFontSize(styles, style, fontSize);
-                    if (pdfRow.header) {
-                        textSize *= 0.9;
+                    if (esTitulo) {
+                        textSize = 14;
+                    } else if (esOpc) {
+                        textSize = 7;
+                    } else if (esBanda) {
+                        textSize = 8;
+                    } else if (pdfRow.header) {
+                        textSize = 8;
+                    } else if (esMetadata) {
+                        textSize = 8;
                     } else {
                         textSize = Math.min(textSize, fontSize);
                     }
-                    int charLimit = Math.max(1, (int) ((cellWidth - 6)
-                            / Math.max(1, textSize * 0.48)));
+                    int charLimit = esTitulo ? 200 : (esMetadata ? 60
+                            : Math.max(1, (int) ((cellWidth - 6)
+                            / Math.max(1, textSize * 0.62))));
                     List<String> lines = wrapText(value, charLimit);
                     double textY = y - 3 - textSize;
-                    String textColor = pdfFontColor(styles, style);
-                    boolean bold = pdfBold(styles, style);
+                    String textColor = esBanda ? "1 1 1 rg " : pdfFontColor(styles, style);
+                    boolean bold = esTitulo || esBanda || esMetadata
+                            || pdfBold(styles, style);
                     int longestLine = 0;
                     for (String line : lines) {
                         longestLine = Math.max(longestLine, line.length());
                     }
-                    if (longestLine > charLimit) {
+                    if (longestLine > charLimit && !esMetadata) {
                         textSize *= Math.max(0.4, (double) charLimit / longestLine);
                     }
-                    String horizontal = style != null && style.alignment != null
-                            ? style.alignment.horizontal : "";
+                    double anchoMaximo = 0;
+                    for (String lineaTexto : lines) {
+                        anchoMaximo = Math.max(anchoMaximo,
+                                pdfTextWidth(lineaTexto, textSize));
+                    }
+                    double disponible = Math.max(10, cellWidth - 10);
+                    if (anchoMaximo > disponible && !esMetadata) {
+                        textSize *= Math.max(0.35, disponible / anchoMaximo);
+                    }
+                    String horizontal = esTitulo ? "center"
+                            : (style != null && style.alignment != null
+                            ? style.alignment.horizontal : "");
                     textY = y - 3 - textSize;
+                    if (esTitulo) {
+                        textY += 15;
+                    } else if (esOpc) {
+                        textY += 2;
+                    }
                     for (String line : lines) {
                         double textX = x + 3;
-                        double textWidth = line.length() * textSize * 0.48;
-                        if ("center".equals(horizontal) || "centerContinuous".equals(horizontal)) {
+                        double textWidth = pdfTextWidth(line, textSize);
+                        if (esTitulo) {
+                            double divisionX = margin + anchoImagen + 10;
+                            double region = anchoTotal - (divisionX - margin);
+                            textX = divisionX + 56 + Math.max(3,
+                                    (region - textWidth) / 2);
+                        } else if (esOpc) {
+                            textX = margin + 4;
+                        } else if (esBanda) {
+                            textX = margin + 4;
+                        } else if (esMetadata) {
+                            textX = x + 3 - sangriaMeta;
+                        } else if ("center".equals(horizontal) || "centerContinuous".equals(horizontal)) {
                             textX = x + Math.max(3, (cellWidth - textWidth) / 2);
                         } else if ("right".equals(horizontal)) {
                             textX = x + Math.max(3, cellWidth - textWidth - 3);
@@ -1197,13 +1338,72 @@ public final class ConvertidorXlsmXml2003 {
             y = bottom;
         }
         if (referenciaImagen > 0) {
-            double yImagen = pageHeight - margin - altoImagen;
+            double yImagen = pageHeight - margenArriba - altoImagen - 10;
             content.append("q ").append(pdfNumber(anchoImagen)).append(" 0 0 ")
                     .append(pdfNumber(altoImagen)).append(" ")
-                    .append(pdfNumber(margin)).append(" ").append(pdfNumber(yImagen))
+                    .append(pdfNumber(margin + 8)).append(" ").append(pdfNumber(yImagen))
                     .append(" cm /Im1 Do Q\n");
         }
         return content.toString().getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    private static double pdfTextWidth(String texto, double size) {
+        double ancho = 0;
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+            double factor;
+            if (c == ' ') {
+                factor = 0.28;
+            } else if (c >= 'A' && c <= 'Z') {
+                factor = 0.72;
+            } else if (c >= '0' && c <= '9') {
+                factor = 0.56;
+            } else if (c >= 'a' && c <= 'z') {
+                factor = 0.56;
+            } else {
+                factor = 0.5;
+            }
+            ancho += factor * size;
+        }
+        return ancho;
+    }
+
+    private static boolean tieneValor(Row fila) {
+        if (fila == null) {
+            return false;
+        }
+        for (Cell celda : fila.cells.values()) {
+            if (celda.value != null && !celda.value.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean filaContiene(Row fila, String texto) {
+        if (fila == null) {
+            return false;
+        }
+        for (Cell celda : fila.cells.values()) {
+            if (celda.value != null
+                    && celda.value.toUpperCase(java.util.Locale.ROOT).contains(texto)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int primeraColumnaConValor(Row fila) {
+        if (fila == null) {
+            return 0;
+        }
+        for (Map.Entry<Integer, Cell> entrada : fila.cells.entrySet()) {
+            Cell celda = entrada.getValue();
+            if (celda.value != null && !celda.value.isEmpty()) {
+                return entrada.getKey();
+            }
+        }
+        return 0;
     }
 
     private static String displayValue(Cell cell) {
@@ -1371,9 +1571,14 @@ public final class ConvertidorXlsmXml2003 {
                     + "] /Resources << " + recursos + " >> /Contents "
                     + contentObject + " 0 R >>"));
             ByteArrayOutputStream streamObject = new ByteArrayOutputStream();
-            streamObject.write(bytes("<< /Length " + pageStream.length + " >>\nstream\n"));
+            byte[] salto = pageStream.length == 0
+                    || pageStream[pageStream.length - 1] != '\n'
+                            ? bytes("\n") : new byte[0];
+            streamObject.write(bytes("<< /Length "
+                    + (pageStream.length + salto.length) + " >>\nstream\n"));
             streamObject.write(pageStream);
-            streamObject.write(bytes("\nendstream"));
+            streamObject.write(salto);
+            streamObject.write(bytes("endstream"));
             objects.add(streamObject.toByteArray());
         }
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
@@ -1392,7 +1597,9 @@ public final class ConvertidorXlsmXml2003 {
             pdf.write(bytes(String.format("%010d 00000 n \n", offsets.get(i))));
         }
         pdf.write(bytes("trailer\n<< /Size " + objects.size()
-                + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF\n"));
+                + " /Root 1 0 R /ID [<A1B2C3D4E5F60718293A4B5C6D7E8F90> "
+                + "<A1B2C3D4E5F60718293A4B5C6D7E8F90>] >>\nstartxref\n"
+                + xrefOffset + "\n%%EOF\n"));
         output.write(pdf.toByteArray());
     }
 

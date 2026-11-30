@@ -361,7 +361,11 @@ FUNCTION exportar_datos()
     IF g_base_exportar IS NOT NULL THEN
         CALL log_info("Exportar: origen BCS " || g_base_exportar)
     END IF
-    LET v_out = transformar_xlsm(v_fmt, dir_datos("EXPORTAR", v_fmt))
+    IF v_fmt = "EXCEL" THEN
+        LET v_out = exportar_excel()
+    ELSE
+        LET v_out = transformar_xlsm(v_fmt, dir_datos("EXPORTAR", v_fmt))
+    END IF
     IF v_out IS NOT NULL THEN
         CALL log_info("Exportar: generado " || v_out)
         MESSAGE "Generado: " || v_out
@@ -728,17 +732,21 @@ FUNCTION transformar_xlsm(p_formato STRING, p_dir_salida STRING) RETURNS STRING
     DEFINE v_dir STRING
     DEFINE v_in  STRING
     DEFINE v_out STRING
+    DEFINE v_cmd STRING
+    DEFINE v_res INTEGER
 
-    LET v_jar = ruta_jar(p_formato)
-    IF v_jar IS NULL THEN
-        CALL log_error("Formato no soportado: " || p_formato)
-        MESSAGE "Formato no soportado: " || p_formato
-        RETURN NULL
-    END IF
-    IF NOT os.Path.exists(v_jar) THEN
-        CALL log_error("No se encontro el convertidor: " || v_jar)
-        ERROR "No se encontro el convertidor: " || v_jar
-        RETURN NULL
+    IF p_formato <> "XLSX" THEN
+        LET v_jar = ruta_jar(p_formato)
+        IF v_jar IS NULL THEN
+            CALL log_error("Formato no soportado: " || p_formato)
+            MESSAGE "Formato no soportado: " || p_formato
+            RETURN NULL
+        END IF
+        IF NOT os.Path.exists(v_jar) THEN
+            CALL log_error("No se encontro el convertidor: " || v_jar)
+            ERROR "No se encontro el convertidor: " || v_jar
+            RETURN NULL
+        END IF
     END IF
 
     IF g_archivo_activo IS NOT NULL
@@ -768,9 +776,22 @@ FUNCTION transformar_xlsm(p_formato STRING, p_dir_salida STRING) RETURNS STRING
     END IF
     CALL log_info("Convertir " || v_in || " -> " || v_out)
 
-    IF NOT ejecutar_comando(comando_java(v_jar, v_in, v_out)) THEN
-        CALL log_error("Fallo la conversion a " || v_out)
-        RETURN NULL
+    IF p_formato = "XLSX" THEN
+        IF os.Path.pwd() MATCHES "*:*" THEN
+            LET v_cmd = "copy /Y """ || v_in || """ """ || v_out || """"
+        ELSE
+            LET v_cmd = "cp """ || v_in || """ """ || v_out || """"
+        END IF
+        RUN v_cmd RETURNING v_res
+        IF v_res <> 0 THEN
+            CALL log_error("No se pudo copiar el libro a " || v_out)
+            RETURN NULL
+        END IF
+    ELSE
+        IF NOT ejecutar_comando(comando_java(v_jar, v_in, v_out)) THEN
+            CALL log_error("Fallo la conversion a " || v_out)
+            RETURN NULL
+        END IF
     END IF
 
     IF NOT os.Path.exists(v_out) THEN
@@ -794,6 +815,9 @@ FUNCTION extension_formato(p_formato STRING) RETURNS STRING
     END IF
     IF p_formato = "PDF" THEN
         RETURN ".pdf"
+    END IF
+    IF p_formato = "XLSX" THEN
+        RETURN ".xlsx"
     END IF
     RETURN ""
 END FUNCTION
@@ -852,6 +876,11 @@ FUNCTION ejecutar_comando(p_cmd STRING) RETURNS BOOLEAN
     RETURN TRUE
 END FUNCTION
 
+FUNCTION ruta_jar_csv_xlsm() RETURNS STRING
+    RETURN os.Path.join(os.Path.join(os.Path.join(raiz_proyecto(), "convertidores"),
+        "05-csv-a-xlsm"), "convertidor-csv-xlsm.jar")
+END FUNCTION
+
 FUNCTION ruta_jar(p_formato STRING) RETURNS STRING
     DEFINE v_base STRING
 
@@ -888,6 +917,59 @@ END FUNCTION
 
 FUNCTION dir_plantillas() RETURNS STRING
     RETURN os.Path.join(os.path.join(os.path.join(raiz_proyecto(), "genero"), "formatos"), "plantillas")
+END FUNCTION
+
+FUNCTION dir_macros() RETURNS STRING
+    RETURN os.Path.join(os.path.join(os.path.join(raiz_proyecto(), "genero"), "formatos"), "macros")
+END FUNCTION
+
+FUNCTION dir_exportar_excel(p_tipo STRING) RETURNS STRING
+    RETURN os.Path.join(dir_datos("EXPORTAR", "EXCEL"), p_tipo)
+END FUNCTION
+
+# Genera el XLSX por copia del libro activo y el XLSM con la plantilla
+# de macros, ambos bajo EXPORTAR\EXCEL.
+FUNCTION exportar_excel() RETURNS STRING
+    DEFINE v_base STRING
+    DEFINE v_csv  STRING
+    DEFINE v_macro STRING
+    DEFINE v_xlsx STRING
+    DEFINE v_xlsm STRING
+    DEFINE v_cmd  STRING
+
+    CALL crear_dir(dir_exportar_excel("XLSX"))
+    CALL crear_dir(dir_exportar_excel("XLSM"))
+
+    LET v_xlsx = transformar_xlsm("XLSX", dir_exportar_excel("XLSX"))
+    IF v_xlsx IS NULL THEN
+        RETURN NULL
+    END IF
+
+    LET v_csv = os.Path.join(dir_datos("IMPORTAR", "CSV"),
+        "ENTRADA OPC-VS-" || g_codigo || ".csv")
+    LET v_macro = os.Path.join(dir_macros(),
+        "MACROS OPC-VS-" || g_codigo || ".xlsm")
+    IF g_base_exportar IS NULL THEN
+        LET v_base = os.Path.baseName(os.Path.rootName(v_xlsx))
+    ELSE
+        LET v_base = g_base_exportar
+    END IF
+    LET v_xlsm = os.Path.join(dir_exportar_excel("XLSM"), v_base || ".xlsm")
+
+    LET v_cmd = comando_java(ruta_jar_csv_xlsm(), v_macro, v_csv, v_xlsm)
+    IF NOT ejecutar_comando(v_cmd) THEN
+        CALL log_error("No se pudo generar el XLSM")
+        RETURN v_xlsx
+    END IF
+    IF NOT os.Path.exists(v_xlsm) THEN
+        CALL log_error("No se genero el XLSM: " || v_xlsm)
+        RETURN v_xlsx
+    END IF
+
+    CALL log_info("Generado XLSX " || v_xlsx)
+    CALL log_info("Generado XLSM " || v_xlsm)
+    MESSAGE "Generados XLSX y XLSM en EXPORTAR\\EXCEL"
+    RETURN v_xlsx
 END FUNCTION
 
 FUNCTION ruta_jar_bcs() RETURNS STRING
@@ -1127,6 +1209,8 @@ FUNCTION preparar_carpetas()
     CALL crear_dir(dir_datos("EXPORTAR", "CSV"))
     CALL crear_dir(dir_datos("EXPORTAR", "HTML"))
     CALL crear_dir(dir_datos("EXPORTAR", "PDF"))
+    CALL crear_dir(dir_exportar_excel("XLSX"))
+    CALL crear_dir(dir_exportar_excel("XLSM"))
 END FUNCTION
 
 FUNCTION crear_dir(p_dir STRING)

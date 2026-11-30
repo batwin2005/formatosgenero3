@@ -118,6 +118,7 @@ public final class ConvertidorCsvXlsm {
         List<String> csvHeaders = null;
         String worksheetPath;
         byte[] modifiedSheet;
+        byte[] modifiedStyles = null;
         int importedRows;
         List<RejectedValue> rejectedValues;
         try (ZipFile zip = new ZipFile(template.toFile())) {
@@ -146,12 +147,27 @@ public final class ConvertidorCsvXlsm {
                 System.out.println("Aviso: " + validationResult.accepted.size()
                         + " filas importadas; el archivo puede ser grande.");
             }
+            Map<String, String> metadatos = new HashMap<>();
+            for (int i = 0; i < match.csvHeaderRow; i++) {
+                List<String> fila = records.get(i);
+                for (int j = 0; j + 1 < fila.size(); j++) {
+                    String clave = normalizeHeader(fila.get(j));
+                    if (CLAVES_METADATO.contains(clave)) {
+                        metadatos.put(clave, fila.get(j + 1).trim());
+                    }
+                }
+            }
             worksheetPath = match.path;
             String estiloDatos = estiloDatosUniforme(zip, match.document,
                     integer(match.headerRow.getAttribute("r"), -1));
+            EstiloBordes conBordes = crearEstiloConBordes(zip, estiloDatos);
+            if (conBordes != null) {
+                estiloDatos = conBordes.indice;
+                modifiedStyles = conBordes.xml;
+            }
             modifiedSheet = updateSheet(match.document, match.headerRow,
                     match.columnMap, validationResult.accepted, sharedStrings,
-                    validations, estiloDatos);
+                    validations, estiloDatos, metadatos);
             importedRows = validationResult.accepted.size();
             rejectedValues = validationResult.rejected;
             if (zip.getEntry(worksheetPath) == null) {
@@ -180,6 +196,9 @@ public final class ConvertidorCsvXlsm {
                     out.putNextEntry(copy);
                     if (entry.getName().equals(worksheetPath)) {
                         out.write(modifiedSheet);
+                    } else if (entry.getName().equals("xl/styles.xml")
+                            && modifiedStyles != null) {
+                        out.write(modifiedStyles);
                     } else {
                         try (InputStream in = zip.getInputStream(entry)) {
                             byte[] buffer = new byte[8192];
@@ -827,12 +846,65 @@ public final class ConvertidorCsvXlsm {
         writer.write("\r\n");
     }
 
+    private static final List<String> CLAVES_METADATO = Arrays.asList(
+            "ciudad", "fecha", "entidad solicitante", "nombre funcionario",
+            "cargo", "dependencia");
+
+    private static final class EstiloBordes {
+        private final String indice;
+        private final byte[] xml;
+
+        private EstiloBordes(String indice, byte[] xml) {
+            this.indice = indice;
+            this.xml = xml;
+        }
+    }
+
+    private static EstiloBordes crearEstiloConBordes(ZipFile zip,
+                                                    String estiloBase) {
+        try {
+            Document doc = readXml(zip, "xl/styles.xml");
+            Element borders = firstChild(doc.getDocumentElement(), "borders");
+            Element xfs = firstChild(doc.getDocumentElement(), "cellXfs");
+            if (borders == null || xfs == null) {
+                return null;
+            }
+            Element borde = doc.createElementNS(MAIN_NS, "border");
+            for (String lado : Arrays.asList("left", "right", "top", "bottom")) {
+                Element ladoElemento = doc.createElementNS(MAIN_NS, lado);
+                ladoElemento.setAttribute("style", "thin");
+                Element color = doc.createElementNS(MAIN_NS, "color");
+                color.setAttribute("indexed", "64");
+                ladoElemento.appendChild(color);
+                borde.appendChild(ladoElemento);
+            }
+            borders.appendChild(borde);
+            int indiceBorde = children(borders, "border").size() - 1;
+            borders.setAttribute("count", Integer.toString(children(borders, "border").size()));
+
+            List<Element> estilos = children(xfs, "xf");
+            int base = integer(estiloBase, -1);
+            Element nuevo = base >= 0 && base < estilos.size()
+                    ? (Element) estilos.get(base).cloneNode(true)
+                    : doc.createElementNS(MAIN_NS, "xf");
+            nuevo.setAttribute("borderId", Integer.toString(indiceBorde));
+            nuevo.setAttribute("applyBorder", "1");
+            xfs.appendChild(nuevo);
+            int indiceNuevo = children(xfs, "xf").size() - 1;
+            xfs.setAttribute("count", Integer.toString(children(xfs, "xf").size()));
+            return new EstiloBordes(Integer.toString(indiceNuevo), serialize(doc));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static byte[] updateSheet(Document document, Element headerRow,
                                       Map<Integer, Integer> columnMap,
                                       List<InputRecord> records,
                                       List<String> sharedStrings,
                                       List<DataValidation> validations,
-                                      String estiloUniforme) throws Exception {
+                                      String estiloUniforme,
+                                      Map<String, String> metadatos) throws Exception {
         Element root = document.getDocumentElement();
         Element sheetData = firstChild(root, "sheetData");
         int headerIndex = integer(headerRow.getAttribute("r"), -1);
@@ -915,7 +987,43 @@ public final class ConvertidorCsvXlsm {
                 }
             }
         }
+        escribirMetadatos(document, sheetData, sharedStrings, metadatos,
+                headerRow);
         return serialize(document);
+    }
+
+    private static void escribirMetadatos(Document document, Element sheetData,
+                                          List<String> sharedStrings,
+                                          Map<String, String> metadatos,
+                                          Element headerRow) {
+        if (metadatos.isEmpty()) {
+            return;
+        }
+        int filaEncabezado = integer(headerRow.getAttribute("r"), -1);
+        for (Element fila : children(sheetData, "row")) {
+            int numeroFila = integer(fila.getAttribute("r"), -1);
+            if (numeroFila >= filaEncabezado) {
+                continue;
+            }
+            for (Element celda : children(fila, "c")) {
+                String clave = normalizeHeader(cellText(celda, sharedStrings));
+                if (!metadatos.containsKey(clave)) {
+                    continue;
+                }
+                int columna = columnIndex(celda.getAttribute("r")) + 1;
+                Element destino = findCell(fila, columna);
+                if (destino == null) {
+                    destino = document.createElementNS(MAIN_NS, "c");
+                    destino.setAttribute("r", columnName(columna)
+                            + fila.getAttribute("r"));
+                    if (celda.hasAttribute("s")) {
+                        destino.setAttribute("s", celda.getAttribute("s"));
+                    }
+                    insertSorted(fila, destino, columna, "c");
+                }
+                setCellValue(document, destino, metadatos.get(clave), false);
+            }
+        }
     }
 
     private static void ampliarRangosValidacion(Document document, int headerIndex,

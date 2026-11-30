@@ -18,7 +18,16 @@ public final class ValidadorDireccionTest {
         expect("VEREDA 2 # 4-11", "OK");
         expect("VIA 5 # 10-20", "OK");
         expect("CALLE 80 # 15-20 APARTAMENTO 302", "OK");
+        expect("CARRERA 87A # 87 - 97", "OK");
+        expect("CARRERA 87 A # 87 - 97", "OK");
+        expect("CALLE 13 # 8 - 50 SUR LOCAL 5", "OK");
+        expect("CARRERA 7 # 71 - 21 LOCAL 305 CENTRO COMERCIAL ANDINO", "OK");
+        expect("AVENIDA CALLE 26 # 92 - 32 LOCAL 12 CC EL DORADO", "OK");
 
+        expectPrefix("CALLE # 1 - 20", "Dirección incompleta.");
+        expectPrefix("AVENIDA # 5 - 20", "Dirección incompleta.");
+        expectPrefix("CARRERA 7 # 71 - 21 LOCAL 5, TORRE 2",
+                "Formato o caracteres");
         expectPrefix("AAA", "Tipo de vía inválido.");
         expectPrefix("MANZANA 5 CASA 10", "Tipo de vía inválido.");
         expectPrefix("CALLE 80", "Falta el carácter #.");

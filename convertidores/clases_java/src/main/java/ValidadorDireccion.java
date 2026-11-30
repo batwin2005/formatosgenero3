@@ -26,8 +26,11 @@ final class ValidadorDireccion {
             "Formato o caracteres no válidos. Use solo letras MAYÚSCULAS sin "
                     + "tildes, números, espacios sencillos, # y guion. Separe "
                     + "la vía del número y deje espacios alrededor de #. El "
-                    + "guion puede escribirse como 8-50 o 8 - 50. Ejemplo: "
-                    + "CALLE 13 # 8 - 50 SUR.";
+                    + "guion puede escribirse como 8-50 o 8 - 50. Después de "
+                    + "la numeración puede llevar LOCAL, TORRE, APARTAMENTO, "
+                    + "INTERIOR, OFICINA o el nombre del centro comercial. No "
+                    + "use comas ni puntos. Ejemplo: "
+                    + "CALLE 13 # 8 - 50 SUR LOCAL 5 CENTRO COMERCIAL ANDINO.";
     private static final String[] TIPOS_VIA = {
             "AVENIDA CARRERA", "AVENIDA CALLE", "AUTOPISTA", "AVENIDA",
             "CAMINO", "CALLE", "CARRERA", "CARRETERA", "DIAGONAL",
@@ -54,6 +57,11 @@ final class ValidadorDireccion {
         }
         if (SUSTITUTO_NUMERAL.matcher(value).find()) {
             return MSG_FALTA_NUMERAL;
+        }
+        if (value.indexOf(',') >= 0 || value.indexOf('.') >= 0) {
+            String sugerencia = value.replace(',', ' ').replace('.', ' ')
+                    .replaceAll("\\s+", " ").trim();
+            return MSG_FORMATO + " Sugerencia: " + sugerencia + ".";
         }
         if (!soloCaracteresPermitidos(value)
                 || !value.equals(value.trim())
@@ -86,7 +94,7 @@ final class ValidadorDireccion {
         }
 
         String structure = "^" + Pattern.quote(via)
-                + " [0-9]+ # [0-9]+ *- *[0-9]+( [A-Z0-9#-]+)*$";
+                + " [0-9]+ ?[A-Z]? # [0-9]+ *- *[0-9]+( [A-Z0-9#-]+)*$";
         return Pattern.matches(structure, value) ? "OK" : MSG_FORMATO;
     }
 
