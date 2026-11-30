@@ -267,6 +267,45 @@ Cuando pegues un bloque de varios renglones en la consola de Windows:
 
 En Linux el continuador es `\` y tampoco debe tener espacio después. El `REPO=...` se mantiene mientras la terminal siga abierta.
 
+### Error común: "no se reconoce como un comando interno o externo"
+
+Si pegas `cd /d ...`, los `if not exist` y el `java` **juntos en una sola línea**, CMD los une y marca ese error. Un ejemplo de lo que NO se debe hacer:
+
+```bat
+cd /d E:\repos\formatosgeneroif not exist "%cd%\genero\datos\IMPORTAR\CSV" mkdir ...
+```
+
+La regla es: **una línea = un Enter**. Hazlo en este orden:
+
+**1. Entrar a la carpeta (Enter):**
+
+```bat
+cd /d E:\repos\formatosgenero
+```
+
+**2. Crear las carpetas de salida (Enter en cada una):**
+
+```bat
+if not exist "%cd%\genero\datos\IMPORTAR\CSV" mkdir "%cd%\genero\datos\IMPORTAR\CSV"
+```
+
+```bat
+if not exist "%cd%\genero\datos\IMPORTAR\XLSX" mkdir "%cd%\genero\datos\IMPORTAR\XLSX"
+```
+
+**3. Pegar el bloque del JAR completo de una sola vez (Enter al final):**
+
+```bat
+java -jar "%cd%\convertidores\06-bcs-a-xlsx\convertidor-bcs-xlsx.jar" --sin-validaciones ^
+  "%cd%\data_importada\BCS" F-025 ^
+  "%cd%\genero\formatos\plantillas\CSV\ENTRADA OPC-VS-F-025.csv" ^
+  "%cd%\genero\formatos\plantillas\EXCEL\PLANTILLA OPC-VS-F-025.xlsx" ^
+  "%cd%\genero\datos\IMPORTAR\CSV\ENTRADA OPC-VS-F-025.csv" ^
+  "%cd%\genero\datos\IMPORTAR\XLSX\ENTRADA OPC-VS-F-025.xlsx"
+```
+
+Solo el bloque del `java` se pega completo (porque usa `^`). El `cd` y los `mkdir` van por separado.
+
 ## Qué hace cada JAR (resumen rápido)
 
 | JAR | Entrada | Salida |
