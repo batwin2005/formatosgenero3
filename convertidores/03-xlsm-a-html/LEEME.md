@@ -12,5 +12,5 @@ java -jar ".\convertidores\03-xlsm-a-html\convertidor-xlsm-html.jar" `
 ```
 
 El HTML se guarda en `salida` e incluye tablas de las hojas visibles. No
-altera el libro original. Requiere Java 14+.
+altera el libro original. Requiere Java 8+.
 Consulta `..\LEEME-PRIMERO.md` para la guía general.

@@ -22,6 +22,7 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,18 +45,29 @@ public final class ConvertidorCsvXlsm {
     }
 
     public static void main(String[] args) {
-        if (args.length < 2 || args.length > 3) {
+        boolean validar = true;
+        List<String> argumentos = new ArrayList<>();
+        for (String arg : args) {
+            if ("--sin-validaciones".equals(arg)) {
+                validar = false;
+            } else {
+                argumentos.add(arg);
+            }
+        }
+        String[] a = argumentos.toArray(new String[0]);
+        if (a.length < 2 || a.length > 3) {
             System.err.println("Uso: java -jar convertidor-csv-xlsm.jar "
-                    + "<plantilla.xlsm> <datos.csv> [salida.xlsm]");
+                    + "[--sin-validaciones] <plantilla.xlsm|xlsx> <datos.csv> "
+                    + "[salida.xlsm|xlsx]");
             System.exit(2);
         }
         try {
-            Path template = Paths.get(args[0]).toAbsolutePath().normalize();
-            Path csv = Paths.get(args[1]).toAbsolutePath().normalize();
-            Path output = args.length == 3
-                    ? Paths.get(args[2]).toAbsolutePath().normalize()
+            Path template = Paths.get(a[0]).toAbsolutePath().normalize();
+            Path csv = Paths.get(a[1]).toAbsolutePath().normalize();
+            Path output = a.length == 3
+                    ? Paths.get(a[2]).toAbsolutePath().normalize()
                     : defaultOutput(template);
-            convert(template, csv, output);
+            convert(template, csv, output, validar);
         } catch (Exception e) {
             System.err.println("Error: " + e.getMessage());
             System.exit(1);
@@ -66,18 +78,24 @@ public final class ConvertidorCsvXlsm {
         String name = template.getFileName().toString();
         int dot = name.lastIndexOf('.');
         String base = dot < 0 ? name : name.substring(0, dot);
-        return template.resolveSibling(base + "-importado.xlsm");
+        return template.resolveSibling(base + "-importado." + extension(template));
     }
 
-    private static void convert(Path template, Path csv, Path output) throws Exception {
+    static void convert(Path template, Path csv, Path output) throws Exception {
+        convert(template, csv, output, true);
+    }
+
+    static void convert(Path template, Path csv, Path output, boolean validar)
+            throws Exception {
         if (!Files.isRegularFile(template)) {
             throw new IllegalArgumentException("No se encuentra la plantilla: " + template);
         }
         if (!Files.isRegularFile(csv)) {
             throw new IllegalArgumentException("No se encuentra el CSV: " + csv);
         }
-        if (!extension(template).equals("xlsm")) {
-            throw new IllegalArgumentException("La plantilla debe ser un archivo .xlsm.");
+        String templateExtension = extension(template);
+        if (!templateExtension.equals("xlsm") && !templateExtension.equals("xlsx")) {
+            throw new IllegalArgumentException("La plantilla debe ser un archivo .xlsm o .xlsx.");
         }
         if (!extension(csv).equals("csv")) {
             throw new IllegalArgumentException("El archivo de datos debe ser .csv.");
@@ -117,15 +135,23 @@ public final class ConvertidorCsvXlsm {
             validateCsvHeaders(csvHeaders, match.columnMap);
             List<InputRecord> data = dataRows(records, match.csvHeaderRow,
                     csvHeaders.size());
+            ampliarRangosValidacion(match.document,
+                    integer(match.headerRow.getAttribute("r"), -1), data.size());
             List<DataValidation> validations = readValidations(match.document);
             Map<String, List<String>> namedLists =
                     readNamedLists(zip, workbook, targets, sharedStrings);
             ValidationResult validationResult = validateRecords(data, csvHeaders,
-                    match.columnMap, validations, namedLists, match.headerRow);
+                    match.columnMap, validations, namedLists, match.headerRow, validar);
+            if (validationResult.accepted.size() > 100000) {
+                System.out.println("Aviso: " + validationResult.accepted.size()
+                        + " filas importadas; el archivo puede ser grande.");
+            }
             worksheetPath = match.path;
+            String estiloDatos = estiloDatosUniforme(zip, match.document,
+                    integer(match.headerRow.getAttribute("r"), -1));
             modifiedSheet = updateSheet(match.document, match.headerRow,
                     match.columnMap, validationResult.accepted, sharedStrings,
-                    validations);
+                    validations, estiloDatos);
             importedRows = validationResult.accepted.size();
             rejectedValues = validationResult.rejected;
             if (zip.getEntry(worksheetPath) == null) {
@@ -156,7 +182,11 @@ public final class ConvertidorCsvXlsm {
                         out.write(modifiedSheet);
                     } else {
                         try (InputStream in = zip.getInputStream(entry)) {
-                            in.transferTo(out);
+                            byte[] buffer = new byte[8192];
+                            int leidos;
+                            while ((leidos = in.read(buffer)) != -1) {
+                                out.write(buffer, 0, leidos);
+                            }
                         }
                     }
                     out.closeEntry();
@@ -178,7 +208,9 @@ public final class ConvertidorCsvXlsm {
         System.out.println("Convertido: " + output);
         System.out.println("Hoja: " + worksheetPath + "; registros importados: " + importedRows
                 + "; columnas relacionadas: " + csvHeaders.size());
-        if (rejectedValues.isEmpty()) {
+        if (!validar) {
+            System.out.println("Validaciones: desactivadas (--sin-validaciones).");
+        } else if (rejectedValues.isEmpty()) {
             System.out.println("Validaciones: ningún dato rechazado.");
         } else {
             System.out.println("Validaciones: " + rejectedValues.size()
@@ -200,7 +232,7 @@ public final class ConvertidorCsvXlsm {
     }
 
     private static List<List<String>> readCsv(Path path) throws Exception {
-        String text = Files.readString(path, StandardCharsets.UTF_8);
+        String text = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
         if (!text.isEmpty() && text.charAt(0) == '\uFEFF') {
             text = text.substring(1);
         }
@@ -532,9 +564,14 @@ public final class ConvertidorCsvXlsm {
     private static ValidationResult validateRecords(
             List<InputRecord> records, List<String> headers,
             Map<Integer, Integer> columnMap, List<DataValidation> validations,
-            Map<String, List<String>> namedLists, Element headerRow) {
+            Map<String, List<String>> namedLists, Element headerRow,
+            boolean validar) {
         List<InputRecord> accepted = new ArrayList<>();
         List<RejectedValue> rejected = new ArrayList<>();
+        if (!validar) {
+            accepted.addAll(records);
+            return new ValidationResult(accepted, rejected);
+        }
         int headerIndex = integer(headerRow.getAttribute("r"), -1);
         int maxValidationRow = maximumValidationRow(validations, headerIndex);
         for (InputRecord record : records) {
@@ -713,7 +750,7 @@ public final class ConvertidorCsvXlsm {
         }
         if (value.startsWith("\"") && value.endsWith("\"") && value.length() >= 2) {
             String contents = value.substring(1, value.length() - 1);
-            return List.of(contents.split(",", -1));
+            return Arrays.asList(contents.split(",", -1));
         }
         String named = value.startsWith("=") ? value.substring(1) : value;
         List<String> options = namedLists.get(named);
@@ -725,7 +762,7 @@ public final class ConvertidorCsvXlsm {
 
     private static LocalDate parseDate(String value) {
         String trimmed = value.trim();
-        for (DateTimeFormatter formatter : List.of(
+        for (DateTimeFormatter formatter : Arrays.asList(
                 DateTimeFormatter.ofPattern("d-M-uuuu").withResolverStyle(ResolverStyle.STRICT),
                 DateTimeFormatter.ofPattern("d/M/uuuu").withResolverStyle(ResolverStyle.STRICT),
                 DateTimeFormatter.ISO_LOCAL_DATE)) {
@@ -761,10 +798,10 @@ public final class ConvertidorCsvXlsm {
         try (java.io.BufferedWriter writer = Files.newBufferedWriter(path,
                 StandardCharsets.UTF_8)) {
             writer.write('\uFEFF');
-            writeCsvRecord(writer, List.of("Fila CSV", "Encabezado",
+            writeCsvRecord(writer, Arrays.asList("Fila CSV", "Encabezado",
                     "Valor rechazado", "Causa"));
             for (RejectedValue value : rejected) {
-                writeCsvRecord(writer, List.of(Integer.toString(value.csvRow),
+                writeCsvRecord(writer, Arrays.asList(Integer.toString(value.csvRow),
                         value.header, value.value, value.cause));
             }
         }
@@ -794,7 +831,8 @@ public final class ConvertidorCsvXlsm {
                                       Map<Integer, Integer> columnMap,
                                       List<InputRecord> records,
                                       List<String> sharedStrings,
-                                      List<DataValidation> validations) throws Exception {
+                                      List<DataValidation> validations,
+                                      String estiloUniforme) throws Exception {
         Element root = document.getDocumentElement();
         Element sheetData = firstChild(root, "sheetData");
         int headerIndex = integer(headerRow.getAttribute("r"), -1);
@@ -852,24 +890,130 @@ public final class ConvertidorCsvXlsm {
                 int column = mapping.getKey();
                 int csvIndex = mapping.getValue();
                 String value = csvIndex < record.size() ? record.get(csvIndex) : "";
-                if (value.isEmpty()) {
-                    continue;
-                }
                 Element cell = findCell(row, column);
                 if (cell == null) {
+                    if (value.isEmpty()) {
+                        continue;
+                    }
                     cell = document.createElementNS(MAIN_NS, "c");
                     cell.setAttribute("r", columnName(column) + rowIndex);
-                    String style = styleByColumn.get(column);
-                    if (style != null) {
-                        cell.setAttribute("s", style);
-                    }
                     insertSorted(row, cell, column, "c");
                 }
-                setCellValue(document, cell, value,
-                        hasDateValidation(validations, column));
+                // Todas las filas de datos usan un único estilo (el más
+                // frecuente en la plantilla), incluso las celdas vacías, para
+                // que no queden fuentes de distinto tamaño.
+                String style = estiloUniforme != null
+                        ? estiloUniforme : styleByColumn.get(column);
+                if (style != null) {
+                    cell.setAttribute("s", style);
+                } else {
+                    cell.removeAttribute("s");
+                }
+                if (!value.isEmpty()) {
+                    setCellValue(document, cell, value,
+                            hasDateValidation(validations, column));
+                }
             }
         }
         return serialize(document);
+    }
+
+    private static void ampliarRangosValidacion(Document document, int headerIndex,
+                                                int numRegistros) {
+        if (numRegistros <= 0) {
+            return;
+        }
+        int finDatos = headerIndex + numRegistros;
+        int nuevoFin = Math.min(1048576,
+                finDatos + Math.max(100, numRegistros / 10));
+        Pattern rango = Pattern.compile(
+                "^(\\$?[A-Za-z]{1,3}\\$?)(\\d+):(\\$?[A-Za-z]{1,3}\\$?)(\\d+)$");
+        Element contenedor = firstChild(document.getDocumentElement(),
+                "dataValidations");
+        for (Element validacion : children(contenedor, "dataValidation")) {
+            String referencias = validacion.getAttribute("sqref").trim();
+            if (referencias.isEmpty()) {
+                continue;
+            }
+            StringBuilder resultado = new StringBuilder();
+            for (String referencia : referencias.split("\\s+")) {
+                Matcher matcher = rango.matcher(referencia);
+                if (matcher.matches()) {
+                    int desde = Integer.parseInt(matcher.group(2));
+                    int hasta = Integer.parseInt(matcher.group(4));
+                    if (desde > headerIndex && nuevoFin > hasta) {
+                        referencia = matcher.group(1) + matcher.group(2) + ":"
+                                + matcher.group(3) + nuevoFin;
+                    }
+                }
+                if (resultado.length() > 0) {
+                    resultado.append(' ');
+                }
+                resultado.append(referencia);
+            }
+            validacion.setAttribute("sqref", resultado.toString());
+        }
+    }
+
+    private static String estiloDatosUniforme(ZipFile zip, Document sheet,
+                                              int headerIndex) throws Exception {
+        Document estilos;
+        try {
+            estilos = readXml(zip, "xl/styles.xml");
+        } catch (Exception e) {
+            return null;
+        }
+        Element fonts = firstChild(estilos.getDocumentElement(), "fonts");
+        List<Double> tamaños = new ArrayList<>();
+        if (fonts != null) {
+            for (Element font : children(fonts, "font")) {
+                Element sz = firstChild(font, "sz");
+                double tamaño = 11.0;
+                if (sz != null) {
+                    try {
+                        tamaño = Double.parseDouble(sz.getAttribute("val"));
+                    } catch (NumberFormatException ignored) {
+                        // Se mantiene el tamaño por defecto.
+                    }
+                }
+                tamaños.add(tamaño);
+            }
+        }
+        Element xfs = firstChild(estilos.getDocumentElement(), "cellXfs");
+        List<Element> registrosXf = xfs == null ? Arrays.asList() : children(xfs, "xf");
+
+        Map<Integer, Integer> frecuencia = new HashMap<>();
+        Element sheetData = firstChild(sheet.getDocumentElement(), "sheetData");
+        for (Element row : children(sheetData, "row")) {
+            if (integer(row.getAttribute("r"), -1) <= headerIndex) {
+                continue;
+            }
+            for (Element cell : children(row, "c")) {
+                if (cell.hasAttribute("s")) {
+                    int indice = integer(cell.getAttribute("s"), -1);
+                    if (indice >= 0) {
+                        frecuencia.put(indice, frecuencia.getOrDefault(indice, 0) + 1);
+                    }
+                }
+            }
+        }
+
+        double menor = Double.MAX_VALUE;
+        String mejor = null;
+        int mejorFrecuencia = -1;
+        for (Map.Entry<Integer, Integer> entrada : frecuencia.entrySet()) {
+            int indice = entrada.getKey();
+            int fontId = indice < registrosXf.size()
+                    ? integer(registrosXf.get(indice).getAttribute("fontId"), 0) : 0;
+            double tamaño = fontId < tamaños.size() ? tamaños.get(fontId) : 11.0;
+            if (tamaño < menor || (tamaño == menor
+                    && entrada.getValue() > mejorFrecuencia)) {
+                menor = tamaño;
+                mejor = Integer.toString(indice);
+                mejorFrecuencia = entrada.getValue();
+            }
+        }
+        return mejor;
     }
 
     private static boolean hasDateValidation(List<DataValidation> validations, int column) {

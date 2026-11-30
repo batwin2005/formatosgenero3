@@ -2,7 +2,7 @@
 
 Aplicaciones de consola en Java que convierten archivos `.xlsm` o `.xlsx` a
 XML Spreadsheet 2003, CSV, HTML o PDF. No requieren bibliotecas externas y
-funcionan con Java 14 o superior. Las fechas se muestran como `dd-MM-yyyy`
+funcionan con Java 8 o superior (compilados con `--release 8`). Las fechas se muestran como `dd-MM-yyyy`
 en CSV, HTML y PDF; XML conserva el formato de fecha y hora estándar.
 
 ## Uso
@@ -26,13 +26,16 @@ El convertidor exporta las hojas visibles y conserva sus valores almacenados, lo
 básicos, las dimensiones de filas y columnas, y las celdas combinadas. Las
 fórmulas se exportan como sus últimos resultados guardados. El formato de
 salida no admite macros VBA; tampoco se exportan imágenes ni objetos gráficos.
+HTML y PDF sí incluyen la imagen (logo) de la plantilla, incrustada en base64
+en el HTML y como XObject JPEG en el PDF. CSV no conserva ningún diseño.
 Las celdas vacías y las filas que solo tienen formato se omiten para evitar
 exportar miles de filas de plantilla sin datos. Las hojas ocultas y muy ocultas
 no se exportan.
 
 ## Compilar el JAR
 
-Con un JDK instalado, ejecutar desde PowerShell:
+Para compilar se necesita JDK 9 o superior (el flag `--release 8` no existe en
+`javac` 8), aunque el resultado corre en Java 8. Ejecutar desde PowerShell:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
@@ -74,7 +77,9 @@ java -jar ".\convertidores\03-xlsm-a-html\convertidor-xlsm-html.jar" `
 
 ## Importar CSV a XLSM
 
-El importador utiliza una plantilla XLSM y un CSV con encabezados. Relaciona
+El importador acepta plantillas `.xlsm` o `.xlsx` y un CSV con encabezados.
+El resultado conserva la extensión de la plantilla y su diseño (estilos,
+anchos y hojas); solo se sustituyen los datos de la hoja coincidente. Relaciona
 las columnas por el nombre del encabezado, aunque estén en distinto orden.
 Reemplaza los datos existentes en la tabla, conserva la plantilla original
 y sus estilos, y escribe el resultado en otro archivo. Reconoce CSV delimitado
@@ -83,6 +88,15 @@ validaciones de la plantilla: las filas que tienen errores se excluyen del
 XLSM y se detallan en un archivo `-rechazados.csv`, con fila de origen,
 encabezado, valor y causa. El reporte se genera junto al XLSM de salida;
 si no hay rechazos, contiene solo los encabezados.
+
+El parámetro opcional `--sin-validaciones` desactiva todas las reglas,
+incluida la de direcciones, para importar todas las filas. Está disponible
+también en el convertidor 06.
+
+Cuando la validación está activa, los rangos `sqref` de la plantilla se
+amplían automáticamente según el número de filas del CSV (con un margen del
+10 %, mínimo 100 y tope de 1.048.576), de modo que no se pierdan filas por
+los rangos fijos de la plantilla.
 
 Los encabezados `DIRECCION`, `DIRECCION1` y `DIRECCION2` (también con `*`
 final) aplican las mismas reglas de direcciones que los libros OPC: vía
@@ -109,8 +123,9 @@ plantilla, junto con `plantilla-importado-rechazados.csv`.
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\genero\probar-conversiones.ps1`
   desde la carpeta principal del proyecto. Los resultados se guardan en
   `genero\salida`.
-- `src\main\java`: fuentes Java de los cinco conversores y del validador de
-  direcciones compartido.
+- `src\main\java`: fuentes Java de los seis conversores y del validador de
+  direcciones compartido. El convertidor 06 (`ProcesadorBcs`) elige el BCS más
+  reciente, lo normaliza y usa el convertidor 05 para generar el XLSX.
 - `src\test\java`: pruebas de las reglas de direcciones.
 - `test-data\prueba-importacion`: CSV y plantilla conservados para pruebas
   manuales del importador.

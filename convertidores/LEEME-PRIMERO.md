@@ -2,7 +2,7 @@
 
 ## Requisito
 
-Instala Java 14 o superior. Para comprobarlo, abre PowerShell y ejecuta:
+Instala Java 8 o superior (los JAR se compilan con `--release 8`). Para comprobarlo, abre PowerShell y ejecuta:
 
 ```powershell
 java -version
@@ -27,7 +27,8 @@ Los comandos de esta guia se ejecutan desde la carpeta
 | `02-xlsm-a-csv` | `convertidor-xlsm-csv.jar` | XLSM/XLSX a CSV |
 | `03-xlsm-a-html` | `convertidor-xlsm-html.jar` | XLSM/XLSX a HTML |
 | `04-xlsm-a-pdf` | `convertidor-xlsm-pdf.jar` | XLSM/XLSX a PDF |
-| `05-csv-a-xlsm` | `convertidor-csv-xlsm.jar` | CSV a una plantilla XLSM |
+| `05-csv-a-xlsm` | `convertidor-csv-xlsm.jar` | CSV a una plantilla XLSM/XLSX |
+| `06-bcs-a-xlsx` | `convertidor-bcs-xlsx.jar` | CSV BCS a XLSX con la plantilla vacía |
 
 ## 1. XLSM/XLSX a XML Spreadsheet 2003
 
@@ -82,7 +83,7 @@ Este conversor requiere que el libro tenga una sola hoja visible.
 
 ## 5. CSV a XLSM
 
-Pon en `05-csv-a-xlsm\entrada` tanto la plantilla `.xlsm` como el CSV. El CSV
+Pon en `05-csv-a-xlsm\entrada` tanto la plantilla (`.xlsm` o `.xlsx`) como el CSV. El CSV
 debe incluir una fila de encabezados que coincidan con los de la plantilla.
 Ejecuta:
 

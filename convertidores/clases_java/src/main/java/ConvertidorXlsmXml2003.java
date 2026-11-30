@@ -1,3 +1,8 @@
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
+
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -8,7 +13,9 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -23,6 +30,9 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,32 +117,32 @@ public final class ConvertidorXlsmXml2003 {
 
         try (ZipFile zip = new ZipFile(input.toFile())) {
             Workbook workbook = readWorkbook(zip);
-            Sheet single = null;
-            if (csv || "pdf".equals(format)) {
-                single = selectDataSheet(workbook);
-            }
+            Sheet single = selectDataSheet(workbook);
+            List<Imagen> imagenes = leerImagenes(zip, single.path);
+            Workbook datos = new Workbook(Collections.singletonList(single),
+                    workbook.styles, single.cellCount, single.formulaCount);
             try (OutputStream stream = new BufferedOutputStream(Files.newOutputStream(output))) {
                 if ("csv".equals(format)) {
                     writeCsv(single, stream);
                 } else if ("html".equals(format)) {
-                    writeHtml(workbook, stream);
+                    writeHtml(datos, stream, imagenes);
                 } else if ("pdf".equals(format)) {
-                    writePdf(single, workbook.styles, stream);
+                    writePdf(single, workbook.styles, stream, imagenes);
                 } else {
-                    writeWorkbook(workbook, stream);
+                    writeWorkbook(datos, stream);
                 }
             }
             System.out.println("Convertido: " + output);
             System.out.println((csv ? "Filas con datos: "
                     + (single.rows.size()) : "Hojas: "
-                    + workbook.sheets.size()) + "; celdas con contenido: "
-                    + workbook.cellCount);
+                    + datos.sheets.size()) + "; celdas con contenido: "
+                    + datos.cellCount);
             if ("xml".equals(format)) {
                 System.out.println("Las macros, imagenes y objetos graficos no se incluyen "
                         + "en XML Spreadsheet 2003.");
             }
-            if (("xml".equals(format) || "pdf".equals(format)) && workbook.formulaCount > 0) {
-                System.out.println("Aviso: " + workbook.formulaCount
+            if (("xml".equals(format) || "pdf".equals(format)) && datos.formulaCount > 0) {
+                System.out.println("Aviso: " + datos.formulaCount
                         + " fórmulas se exportaron como sus últimos resultados guardados.");
             }
         }
@@ -167,7 +177,12 @@ public final class ConvertidorXlsmXml2003 {
     }
 
     private static boolean isHelpSheet(String name) {
-        return name != null && name.toUpperCase().contains("AYUDA");
+        if (name == null) {
+            return false;
+        }
+        String upper = name.toUpperCase(java.util.Locale.ROOT);
+        return upper.contains("AYUDA") || "INDIVIDUAL".equals(upper)
+                || upper.startsWith("CATALOGO");
     }
 
     private static String sheetNames(List<Sheet> sheets) {
@@ -208,6 +223,7 @@ public final class ConvertidorXlsmXml2003 {
             String sheetPath = resolvePackagePath("xl", target);
             Document sheetDoc = readXml(zip, sheetPath);
             Sheet sheet = readSheet(name, sheetDoc, sharedStrings, styles);
+            sheet.path = sheetPath;
             cells += sheet.cellCount;
             formulas += sheet.formulaCount;
             sheets.add(sheet);
@@ -228,10 +244,92 @@ public final class ConvertidorXlsmXml2003 {
         return path;
     }
 
+    private static List<Imagen> leerImagenes(ZipFile zip, String sheetPath)
+            throws Exception {
+        List<Imagen> resultado = new ArrayList<>();
+        if (sheetPath == null) {
+            return resultado;
+        }
+        String archivo = Paths.get(sheetPath).getFileName().toString();
+        String relsPath = "xl/worksheets/_rels/" + archivo + ".rels";
+        if (zip.getEntry(relsPath) == null) {
+            return resultado;
+        }
+        Document rels = readXml(zip, relsPath);
+        String objetivo = null;
+        for (Element relacion : children(rels.getDocumentElement(), "Relationship")) {
+            if (relacion.getAttribute("Type").endsWith("/drawing")) {
+                objetivo = relacion.getAttribute("Target");
+                break;
+            }
+        }
+        if (objetivo == null) {
+            return resultado;
+        }
+        String drawingPath = resolvePackagePath("xl/worksheets", objetivo);
+        if (zip.getEntry(drawingPath) == null) {
+            return resultado;
+        }
+        Document drawing = readXml(zip, drawingPath);
+        String relsDrawing = "xl/drawings/_rels/"
+                + Paths.get(drawingPath).getFileName().toString() + ".rels";
+        Map<String, String> imagenes = new HashMap<>();
+        if (zip.getEntry(relsDrawing) != null) {
+            Document relaciones = readXml(zip, relsDrawing);
+            for (Element relacion : children(relaciones.getDocumentElement(),
+                    "Relationship")) {
+                imagenes.put(relacion.getAttribute("Id"),
+                        relacion.getAttribute("Target"));
+            }
+        }
+        for (Element pic : descendants(drawing.getDocumentElement(), "pic")) {
+            for (Element blip : descendants(pic, "blip")) {
+                String destino = imagenes.get(blip.getAttributeNS(REL_NS, "embed"));
+                if (destino == null) {
+                    continue;
+                }
+                String rutaImagen = resolvePackagePath("xl/drawings", destino);
+                ZipEntry entrada = zip.getEntry(rutaImagen);
+                if (entrada == null) {
+                    continue;
+                }
+                byte[] bytes = leerBytes(zip.getInputStream(entrada));
+                int[] dimensiones = dimensiones(bytes);
+                String mime = rutaImagen.toLowerCase().endsWith(".png")
+                        ? "image/png" : "image/jpeg";
+                resultado.add(new Imagen(bytes, mime, dimensiones[0], dimensiones[1]));
+            }
+        }
+        return resultado;
+    }
+
+    private static byte[] leerBytes(InputStream entrada) throws Exception {
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int leidos;
+        while ((leidos = entrada.read(buffer)) != -1) {
+            salida.write(buffer, 0, leidos);
+        }
+        entrada.close();
+        return salida.toByteArray();
+    }
+
+    private static int[] dimensiones(byte[] bytes) {
+        try {
+            BufferedImage imagen = ImageIO.read(new ByteArrayInputStream(bytes));
+            if (imagen != null) {
+                return new int[]{imagen.getWidth(), imagen.getHeight()};
+            }
+        } catch (IOException ignored) {
+            // Se usan dimensiones por defecto.
+        }
+        return new int[]{200, 60};
+    }
+
     private static List<String> readSharedStrings(ZipFile zip) throws Exception {
         ZipEntry entry = zip.getEntry("xl/sharedStrings.xml");
         if (entry == null) {
-            return List.of();
+            return Arrays.asList();
         }
         Document doc = readXml(zip, entry.getName());
         List<String> strings = new ArrayList<>();
@@ -244,7 +342,7 @@ public final class ConvertidorXlsmXml2003 {
     private static StyleCatalog readStyles(ZipFile zip) throws Exception {
         ZipEntry entry = zip.getEntry("xl/styles.xml");
         if (entry == null) {
-            return new StyleCatalog(List.of(
+            return new StyleCatalog(Arrays.asList(
                     new CellStyle("s0", 0, 0, 0, null, false, null)));
         }
         Document doc = readXml(zip, entry.getName());
@@ -258,7 +356,7 @@ public final class ConvertidorXlsmXml2003 {
         }
 
         Element xfs = firstChild(doc.getDocumentElement(), "cellXfs");
-        List<Element> records = xfs == null ? List.of() : children(xfs, "xf");
+        List<Element> records = xfs == null ? Arrays.asList() : children(xfs, "xf");
         List<CellStyle> styles = new ArrayList<>();
         for (int i = 0; i < records.size(); i++) {
             Element xf = records.get(i);
@@ -279,36 +377,36 @@ public final class ConvertidorXlsmXml2003 {
     }
 
     private static String builtInFormat(int id) {
-        return switch (id) {
-            case 1 -> "0";
-            case 2 -> "0.00";
-            case 3 -> "#,##0";
-            case 4 -> "#,##0.00";
-            case 9 -> "0%";
-            case 10 -> "0.00%";
-            case 11 -> "0.00E+00";
-            case 12 -> "# ?/?";
-            case 13 -> "# ??/??";
-            case 14 -> "m/d/yy";
-            case 15 -> "d-mmm-yy";
-            case 16 -> "d-mmm";
-            case 17 -> "mmm-yy";
-            case 18 -> "h:mm AM/PM";
-            case 19 -> "h:mm:ss AM/PM";
-            case 20 -> "h:mm";
-            case 21 -> "h:mm:ss";
-            case 22 -> "m/d/yy h:mm";
-            case 37 -> "#,##0 ;(#,##0)";
-            case 38 -> "#,##0 ;[Red](#,##0)";
-            case 39 -> "#,##0.00;(#,##0.00)";
-            case 40 -> "#,##0.00;[Red](#,##0.00)";
-            case 45 -> "mm:ss";
-            case 46 -> "[h]:mm:ss";
-            case 47 -> "mmss.0";
-            case 48 -> "##0.0E+0";
-            case 49 -> "@";
-            default -> null;
-        };
+        switch (id) {
+            case 1: return "0";
+            case 2: return "0.00";
+            case 3: return "#,##0";
+            case 4: return "#,##0.00";
+            case 9: return "0%";
+            case 10: return "0.00%";
+            case 11: return "0.00E+00";
+            case 12: return "# ?/?";
+            case 13: return "# ??/??";
+            case 14: return "m/d/yy";
+            case 15: return "d-mmm-yy";
+            case 16: return "d-mmm";
+            case 17: return "mmm-yy";
+            case 18: return "h:mm AM/PM";
+            case 19: return "h:mm:ss AM/PM";
+            case 20: return "h:mm";
+            case 21: return "h:mm:ss";
+            case 22: return "m/d/yy h:mm";
+            case 37: return "#,##0 ;(#,##0)";
+            case 38: return "#,##0 ;[Red](#,##0)";
+            case 39: return "#,##0.00;(#,##0.00)";
+            case 40: return "#,##0.00;[Red](#,##0.00)";
+            case 45: return "mm:ss";
+            case 46: return "[h]:mm:ss";
+            case 47: return "mmss.0";
+            case 48: return "##0.0E+0";
+            case 49: return "@";
+            default: return null;
+        }
     }
 
     private static Sheet readSheet(String name, Document doc, List<String> sharedStrings,
@@ -527,24 +625,47 @@ public final class ConvertidorXlsmXml2003 {
         }
     }
 
-    private static void writeHtml(Workbook workbook, OutputStream output) throws Exception {
+    private static void writeHtml(Workbook workbook, OutputStream output,
+                                  List<Imagen> imagenes) throws Exception {
         Writer writer = new OutputStreamWriter(output, StandardCharsets.UTF_8);
         writer.write("<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"UTF-8\">");
         writer.write("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
         writer.write("<title>Conversion de Excel</title><style>");
         writer.write("body{font-family:Arial,sans-serif;margin:20px;color:#222}");
         writer.write(".sheet-wrap{width:100%;overflow-x:auto;margin-bottom:24px}");
-        writer.write("table{border-collapse:collapse;table-layout:fixed;width:max-content}");
-        writer.write("td{padding:4px 6px;box-sizing:border-box;white-space:normal;overflow-wrap:normal;word-break:normal;vertical-align:middle}");
+        writer.write("table{border-collapse:collapse;table-layout:fixed}");
+        writer.write("td{border:1px solid #9fb3c8;padding:4px 6px;box-sizing:border-box;"
+                + "white-space:nowrap;vertical-align:middle;overflow:hidden;"
+                + "text-overflow:ellipsis;height:20px}");
         writer.write("@media print{body{margin:8mm}.sheet-wrap{overflow:visible;width:auto}table{page-break-inside:auto}tr{page-break-inside:avoid;page-break-after:auto}}");
         writer.write("</style></head><body>");
         for (Sheet sheet : workbook.sheets) {
-            writer.write("<div class=\"sheet-wrap\"><table>");
+            int filaEncabezado = findHeaderRow(sheet);
+            writer.write("<div class=\"sheet-wrap\">");
+            if (!imagenes.isEmpty()) {
+                Imagen imagen = imagenes.get(0);
+                int ancho = Math.min(imagen.width, 220);
+                int alto = imagen.width == 0 ? imagen.height
+                        : (int) Math.round(imagen.height * (double) ancho / imagen.width);
+                writer.write("<img src=\"data:" + imagen.mime + ";base64,"
+                        + Base64.getEncoder().encodeToString(imagen.bytes)
+                        + "\" width=\"" + ancho + "\" height=\"" + alto
+                        + "\" style=\"display:block;margin-bottom:4px\">");
+            }
             int lastColumn = lastColumn(sheet);
+            double[] anchos = new double[lastColumn + 1];
+            double anchoTotal = 0;
+            for (int column = 1; column <= lastColumn; column++) {
+                anchos[column] = htmlColumnWidth(sheet, workbook.styles, column);
+                anchoTotal += anchos[column];
+            }
+            writer.write("<table style=\"width:");
+            writer.write(pdfNumber(anchoTotal));
+            writer.write("px\">");
             writer.write("<colgroup>");
             for (int column = 1; column <= lastColumn; column++) {
                 writer.write("<col");
-                double width = htmlColumnWidth(sheet, workbook.styles, column);
+                double width = anchos[column];
                 if (width > 0) {
                     writer.write(" style=\"width:");
                     writer.write(pdfNumber(width));
@@ -554,6 +675,7 @@ public final class ConvertidorXlsmXml2003 {
             }
             writer.write("</colgroup>");
             for (Row row : sheet.rows.values()) {
+                boolean esEncabezado = row.index == filaEncabezado;
                 if (row.height != null) {
                     writer.write("<tr style=\"height:");
                     writer.write(row.height);
@@ -581,6 +703,15 @@ public final class ConvertidorXlsmXml2003 {
                     if (cell != null) {
                         boolean plainText = cell.value != null && cell.value.contains("@");
                         String css = htmlStyle(workbook.styles, cell.style, plainText);
+                        if (merge != null && merge.across > 0) {
+                            css = css.isEmpty()
+                                    ? "text-align:left;white-space:normal;overflow:visible"
+                                    : css + ";text-align:left;white-space:normal;overflow:visible";
+                        }
+                        if (esEncabezado && css.indexOf("background-color") < 0) {
+                            String azul = "background-color:#366092;color:#FFFFFF;font-weight:bold";
+                            css = css.isEmpty() ? azul : css + ";" + azul;
+                        }
                         if (!css.isEmpty()) {
                             writer.write(" style=\"");
                             writeHtmlAttributeEscaped(writer, css);
@@ -625,13 +756,17 @@ public final class ConvertidorXlsmXml2003 {
             if (cell == null || cell.value == null || cell.value.isEmpty()) {
                 continue;
             }
+            Merge merge = sheet.merges.get(key(row.index, columnIndex));
+            if (merge != null && (merge.across > 0 || merge.down > 0)) {
+                continue;
+            }
             CellStyle style = styles.styleAt(cell.style);
             double fontSize = htmlFontSize(styles, style);
             double requiredWidth = cell.value.length() * fontSize * 0.58
                     * 96.0 / 72.0 + 16;
             width = Math.max(width, requiredWidth);
         }
-        return Math.min(width, 480);
+        return Math.min(width, 300);
     }
 
     private static double htmlFontSize(StyleCatalog catalog, CellStyle style) {
@@ -705,7 +840,7 @@ public final class ConvertidorXlsmXml2003 {
         }
         Element border = indexedChild(firstChild(catalog.root, "borders"), "border", style.borderId);
         if (border != null) {
-            for (String side : List.of("left", "right", "top", "bottom")) {
+            for (String side : Arrays.asList("left", "right", "top", "bottom")) {
                 Element edge = firstChild(border, side);
                 if (edge != null && !edge.getAttribute("style").isEmpty()) {
                     String color = colorHex(firstChild(edge, "color"));
@@ -731,12 +866,17 @@ public final class ConvertidorXlsmXml2003 {
     }
 
     private static String borderCss(String style, String color) {
-        String line = switch (style) {
-            case "dashed", "mediumDashed", "dashDot", "dashDotDot" -> "dashed";
-            case "dotted", "hair" -> "dotted";
-            case "double" -> "double";
-            default -> "solid";
-        };
+        String line;
+        if ("dashed".equals(style) || "mediumDashed".equals(style)
+                || "dashDot".equals(style) || "dashDotDot".equals(style)) {
+            line = "dashed";
+        } else if ("dotted".equals(style) || "hair".equals(style)) {
+            line = "dotted";
+        } else if ("double".equals(style)) {
+            line = "double";
+        } else {
+            line = "solid";
+        }
         String weight = "medium".equals(style) || "thick".equals(style)
                 ? "2px" : "1px";
         return weight + " " + line + " " + (color == null ? "#808080" : color);
@@ -781,13 +921,19 @@ public final class ConvertidorXlsmXml2003 {
 
     private static void writeHtmlEscaped(Writer writer, String value) throws Exception {
         for (int i = 0; i < value.length(); i++) {
-            switch (value.charAt(i)) {
-                case '&' -> writer.write("&amp;");
-                case '<' -> writer.write("&lt;");
-                case '>' -> writer.write("&gt;");
-                case '"' -> writer.write("&quot;");
-                case '\'' -> writer.write("&#39;");
-                default -> writer.write(value.charAt(i));
+            char caracter = value.charAt(i);
+            if (caracter == '&') {
+                writer.write("&amp;");
+            } else if (caracter == '<') {
+                writer.write("&lt;");
+            } else if (caracter == '>') {
+                writer.write("&gt;");
+            } else if (caracter == '"') {
+                writer.write("&quot;");
+            } else if (caracter == '\'') {
+                writer.write("&#39;");
+            } else {
+                writer.write(caracter);
             }
         }
     }
@@ -796,8 +942,8 @@ public final class ConvertidorXlsmXml2003 {
         writeHtmlEscaped(writer, value);
     }
 
-    private static void writePdf(Sheet sheet, StyleCatalog styles, OutputStream output)
-            throws Exception {
+    private static void writePdf(Sheet sheet, StyleCatalog styles, OutputStream output,
+                                 List<Imagen> imagenes) throws Exception {
         final double pageWidth = 842;
         final double pageHeight = 595;
         final double margin = 28;
@@ -849,14 +995,31 @@ public final class ConvertidorXlsmXml2003 {
                     row.index == headerRow));
         }
 
+        List<byte[]> objetosImagen = new ArrayList<>();
+        double altoLogo = 0;
+        double anchoLogo = 0;
+        if (!imagenes.isEmpty()) {
+            Imagen imagen = imagenes.get(0);
+            byte[] jpeg = convertirAJpeg(imagen);
+            double escala = Math.min(1, 160.0 / Math.max(1, imagen.width));
+            anchoLogo = imagen.width * escala;
+            altoLogo = imagen.height * escala;
+            objetosImagen.add(objetoImagen(jpeg, imagen.width, imagen.height));
+        }
+        int referenciaImagen = objetosImagen.isEmpty() ? 0 : 5;
+
         List<byte[]> pageStreams = new ArrayList<>();
         List<PdfRow> currentPage = new ArrayList<>();
-        double availableHeight = pageHeight - margin * 2;
+        double availableHeight = pageHeight - margin * 2 - altoLogo
+                - (altoLogo > 0 ? 6 : 0);
         double usedHeight = 0;
         for (PdfRow row : rows) {
             if (!currentPage.isEmpty() && usedHeight + row.height > availableHeight) {
+                boolean primera = pageStreams.isEmpty();
                 pageStreams.add(createPdfPage(sheet, styles, currentPage, scaledWidths, lastColumn,
-                        fontSize, lineHeight, pageWidth, pageHeight, margin));
+                        fontSize, lineHeight, pageWidth, pageHeight, margin,
+                        primera ? altoLogo + 6 : 0, primera ? referenciaImagen : 0,
+                        primera ? anchoLogo : 0, primera ? altoLogo : 0));
                 currentPage = new ArrayList<>();
                 usedHeight = 0;
                 PdfRow header = findPdfHeader(rows);
@@ -869,10 +1032,40 @@ public final class ConvertidorXlsmXml2003 {
             usedHeight += row.height;
         }
         if (!currentPage.isEmpty()) {
+            boolean primera = pageStreams.isEmpty();
             pageStreams.add(createPdfPage(sheet, styles, currentPage, scaledWidths, lastColumn,
-                    fontSize, lineHeight, pageWidth, pageHeight, margin));
+                    fontSize, lineHeight, pageWidth, pageHeight, margin,
+                    primera ? altoLogo + 6 : 0, primera ? referenciaImagen : 0,
+                    primera ? anchoLogo : 0, primera ? altoLogo : 0));
         }
-        writePdfDocument(pageStreams, pageWidth, pageHeight, output);
+        writePdfDocument(pageStreams, pageWidth, pageHeight, output, objetosImagen);
+    }
+
+    private static byte[] convertirAJpeg(Imagen imagen) throws Exception {
+        BufferedImage original = ImageIO.read(new ByteArrayInputStream(imagen.bytes));
+        if (original == null) {
+            return imagen.bytes;
+        }
+        BufferedImage rgb = new BufferedImage(original.getWidth(), original.getHeight(),
+                BufferedImage.TYPE_INT_RGB);
+        Graphics2D grafico = rgb.createGraphics();
+        grafico.setColor(Color.WHITE);
+        grafico.fillRect(0, 0, rgb.getWidth(), rgb.getHeight());
+        grafico.drawImage(original, 0, 0, null);
+        grafico.dispose();
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        ImageIO.write(rgb, "jpg", salida);
+        return salida.toByteArray();
+    }
+
+    private static byte[] objetoImagen(byte[] jpeg, int ancho, int alto) throws Exception {
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        salida.write(bytes("<< /Type /XObject /Subtype /Image /Width " + ancho
+                + " /Height " + alto + " /ColorSpace /DeviceRGB /BitsPerComponent 8"
+                + " /Filter /DCTDecode /Length " + jpeg.length + " >>\nstream\n"));
+        salida.write(jpeg);
+        salida.write(bytes("\nendstream"));
+        return salida.toByteArray();
     }
 
     private static int lastColumn(Sheet sheet) {
@@ -923,9 +1116,11 @@ public final class ConvertidorXlsmXml2003 {
     private static byte[] createPdfPage(Sheet sheet, StyleCatalog styles, List<PdfRow> rows,
                                         double[] widths, int lastColumn, double fontSize,
                                         double lineHeight, double pageWidth, double pageHeight,
-                                        double margin) throws Exception {
+                                        double margin, double desplazamiento,
+                                        int referenciaImagen, double anchoImagen,
+                                        double altoImagen) throws Exception {
         StringBuilder content = new StringBuilder();
-        double y = pageHeight - margin;
+        double y = pageHeight - margin - desplazamiento;
         for (PdfRow pdfRow : rows) {
             Row row = pdfRow.row;
             double x = margin;
@@ -1001,6 +1196,13 @@ public final class ConvertidorXlsmXml2003 {
             }
             y = bottom;
         }
+        if (referenciaImagen > 0) {
+            double yImagen = pageHeight - margin - altoImagen;
+            content.append("q ").append(pdfNumber(anchoImagen)).append(" 0 0 ")
+                    .append(pdfNumber(altoImagen)).append(" ")
+                    .append(pdfNumber(margin)).append(" ").append(pdfNumber(yImagen))
+                    .append(" cm /Im1 Do Q\n");
+        }
         return content.toString().getBytes(StandardCharsets.ISO_8859_1);
     }
 
@@ -1071,7 +1273,7 @@ public final class ConvertidorXlsmXml2003 {
     private static String pdfBorderColor(StyleCatalog catalog, CellStyle style) {
         Element border = style == null || catalog.root == null ? null
                 : indexedChild(firstChild(catalog.root, "borders"), "border", style.borderId);
-        for (String side : List.of("left", "right", "top", "bottom")) {
+        for (String side : Arrays.asList("left", "right", "top", "bottom")) {
             Element edge = firstChild(border, side);
             if (edge != null && !edge.getAttribute("style").isEmpty()) {
                 String color = pdfRgb(colorHex(firstChild(edge, "color")));
@@ -1139,13 +1341,14 @@ public final class ConvertidorXlsmXml2003 {
     }
 
     private static void writePdfDocument(List<byte[]> pageStreams, double width, double height,
-                                         OutputStream output) throws Exception {
+                                         OutputStream output,
+                                         List<byte[]> imageObjects) throws Exception {
         List<byte[]> objects = new ArrayList<>();
         objects.add(null);
         objects.add(bytes("<< /Type /Catalog /Pages 2 0 R >>"));
         StringBuilder kids = new StringBuilder();
         for (int i = 0; i < pageStreams.size(); i++) {
-            kids.append(5 + i * 2).append(" 0 R ");
+            kids.append(5 + imageObjects.size() + i * 2).append(" 0 R ");
         }
         objects.add(bytes("<< /Type /Pages /Kids [" + kids + "] /Count "
                 + pageStreams.size() + " >>"));
@@ -1153,12 +1356,19 @@ public final class ConvertidorXlsmXml2003 {
                 + "/Encoding /WinAnsiEncoding >>"));
         objects.add(bytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold "
                 + "/Encoding /WinAnsiEncoding >>"));
+        for (byte[] image : imageObjects) {
+            objects.add(image);
+        }
+        String recursos = "/Font << /F1 3 0 R /F2 4 0 R >>";
+        if (!imageObjects.isEmpty()) {
+            recursos = recursos + " /XObject << /Im1 5 0 R >>";
+        }
         for (byte[] pageStream : pageStreams) {
             int pageObject = objects.size();
             int contentObject = pageObject + 1;
             objects.add(bytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "
                     + pdfNumber(width) + " " + pdfNumber(height)
-                    + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents "
+                    + "] /Resources << " + recursos + " >> /Contents "
                     + contentObject + " 0 R >>"));
             ByteArrayOutputStream streamObject = new ByteArrayOutputStream();
             streamObject.write(bytes("<< /Length " + pageStream.length + " >>\nstream\n"));
@@ -1300,7 +1510,7 @@ public final class ConvertidorXlsmXml2003 {
             return;
         }
         List<Element> sides = new ArrayList<>();
-        for (String side : List.of("Left", "Right", "Top", "Bottom")) {
+        for (String side : Arrays.asList("Left", "Right", "Top", "Bottom")) {
             Element element = firstChild(border, side.toLowerCase());
             if (element != null && !element.getAttribute("style").isEmpty()) {
                 sides.add(element);
@@ -1312,12 +1522,7 @@ public final class ConvertidorXlsmXml2003 {
         xml.writeStartElement("ss", "Borders", SS_NS);
         for (Element side : sides) {
             xml.writeEmptyElement("ss", "Border", SS_NS);
-            xml.writeAttribute("ss", SS_NS, "Position", switch (side.getLocalName()) {
-                case "left" -> "Left";
-                case "right" -> "Right";
-                case "top" -> "Top";
-                default -> "Bottom";
-            });
+            xml.writeAttribute("ss", SS_NS, "Position", posicionBorde(side.getLocalName()));
             xml.writeAttribute("ss", SS_NS, "LineStyle", borderStyle(side.getAttribute("style")));
             xml.writeAttribute("ss", SS_NS, "Weight",
                     borderWeight(side.getAttribute("style")));
@@ -1329,42 +1534,71 @@ public final class ConvertidorXlsmXml2003 {
         xml.writeEndElement();
     }
 
+    private static String posicionBorde(String lado) {
+        if ("left".equals(lado)) {
+            return "Left";
+        }
+        if ("right".equals(lado)) {
+            return "Right";
+        }
+        if ("top".equals(lado)) {
+            return "Top";
+        }
+        return "Bottom";
+    }
+
     private static String borderStyle(String style) {
-        return switch (style) {
-            case "dashed", "dotted", "dashDot", "dashDotDot", "slantDashDot" -> "Dash";
-            case "double" -> "Double";
-            case "hair" -> "Continuous";
-            default -> "Continuous";
-        };
+        if ("dashed".equals(style) || "dotted".equals(style)
+                || "dashDot".equals(style) || "dashDotDot".equals(style)
+                || "slantDashDot".equals(style)) {
+            return "Dash";
+        }
+        if ("double".equals(style)) {
+            return "Double";
+        }
+        return "Continuous";
     }
 
     private static String borderWeight(String style) {
-        return switch (style) {
-            case "medium", "mediumDashed", "mediumDashDot", "mediumDashDotDot" -> "2";
-            case "thick", "double" -> "3";
-            default -> "1";
-        };
+        if ("medium".equals(style) || "mediumDashed".equals(style)
+                || "mediumDashDot".equals(style)
+                || "mediumDashDotDot".equals(style)) {
+            return "2";
+        }
+        if ("thick".equals(style) || "double".equals(style)) {
+            return "3";
+        }
+        return "1";
     }
 
     private static void writeAlignment(XMLStreamWriter xml, Alignment alignment)
             throws Exception {
         xml.writeEmptyElement("ss", "Alignment", SS_NS);
-        String horizontal = switch (alignment.horizontal) {
-            case "center" -> "Center";
-            case "right" -> "Right";
-            case "justify" -> "Justify";
-            case "fill" -> "Fill";
-            default -> null;
-        };
+        String horizontal;
+        if ("center".equals(alignment.horizontal)) {
+            horizontal = "Center";
+        } else if ("right".equals(alignment.horizontal)) {
+            horizontal = "Right";
+        } else if ("justify".equals(alignment.horizontal)) {
+            horizontal = "Justify";
+        } else if ("fill".equals(alignment.horizontal)) {
+            horizontal = "Fill";
+        } else {
+            horizontal = null;
+        }
         if (horizontal != null) {
             xml.writeAttribute("ss", SS_NS, "Horizontal", horizontal);
         }
-        String vertical = switch (alignment.vertical) {
-            case "center" -> "Center";
-            case "top" -> "Top";
-            case "justify" -> "Justify";
-            default -> null;
-        };
+        String vertical;
+        if ("center".equals(alignment.vertical)) {
+            vertical = "Center";
+        } else if ("top".equals(alignment.vertical)) {
+            vertical = "Top";
+        } else if ("justify".equals(alignment.vertical)) {
+            vertical = "Justify";
+        } else {
+            vertical = null;
+        }
         if (vertical != null) {
             xml.writeAttribute("ss", SS_NS, "Vertical", vertical);
         }
@@ -1520,6 +1754,7 @@ public final class ConvertidorXlsmXml2003 {
 
     private static final class Sheet {
         private final String name;
+        private String path;
         private final TreeMap<Integer, Row> rows;
         private final List<Column> columns;
         private final Map<Long, Merge> merges;
@@ -1623,6 +1858,20 @@ public final class ConvertidorXlsmXml2003 {
             this.row = row;
             this.height = height;
             this.header = header;
+        }
+    }
+
+    private static final class Imagen {
+        private final byte[] bytes;
+        private final String mime;
+        private final int width;
+        private final int height;
+
+        private Imagen(byte[] bytes, String mime, int width, int height) {
+            this.bytes = bytes;
+            this.mime = mime;
+            this.width = width;
+            this.height = height;
         }
     }
 

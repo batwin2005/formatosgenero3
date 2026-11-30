@@ -2,7 +2,7 @@ LAYOUT (TEXT="OPC-VS-F-025 - Desvinculacion de Comercio Individual")
 VBOX
   GRID
   {
-    [btn_importar            ]   [btn_exportar            ]   [btn_salir                            ]
+    [btn_importacion_simple  ]   [btn_importar_masiva     ]   [btn_exportar            ]   [btn_salir                            ]
     CIUDAD                            [d_ciudad                    ]    FECHA                 [d_fecha           ]
     ENTIDAD SOLICITANTE               [d_entidad_sol               ]    NOMBRE FUNCIONARIO    [d_nombre_fun      ]
     CARGO                             [d_cargo                     ]    DEPENDENCIA           [d_dependencia     ]
@@ -47,7 +47,8 @@ ATTRIBUTES
   EDIT t08 = FORMONLY.t08, TITLE="CIUDAD", NOENTRY;
   EDIT t09 = FORMONLY.t09, TITLE="DEPARTAMENTO", NOENTRY;
   EDIT pagina = FORMONLY.pagina, NOENTRY;
-  BUTTON btn_importar:  btn_importar,  TEXT="Importar";
+  BUTTON btn_importacion_simple: btn_importacion_simple, TEXT="Importacion simple";
+  BUTTON btn_importar_masiva: btn_importar_masiva, TEXT="Importar masiva";
   BUTTON btn_exportar:  btn_exportar,  TEXT="Exportar";
   BUTTON btn_salir:     btn_salir,     TEXT="Salir";
   BUTTON btn_primero:   btn_primero,   TEXT="Primero";

@@ -13,4 +13,4 @@ java -jar ".\convertidores\04-xlsm-a-pdf\convertidor-xlsm-pdf.jar" `
 
 El PDF se guarda en `salida`. El conversor usa la única hoja visible,
 excluyendo las hojas de ayuda (AYUDA) y no altera el libro original.
-Requiere Java 14+. Consulta `..\LEEME-PRIMERO.md` para la guía general.
+Requiere Java 8+. Consulta `..\LEEME-PRIMERO.md` para la guía general.

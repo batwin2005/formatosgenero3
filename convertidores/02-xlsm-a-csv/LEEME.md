@@ -13,5 +13,5 @@ java -jar ".\convertidores\02-xlsm-a-csv\convertidor-xlsm-csv.jar" `
 
 El resultado aparece en `salida`, usa `;` y está codificado en UTF-8. El
 conversor usa la única hoja visible, excluyendo las hojas de ayuda (AYUDA).
-No altera el libro original. Requiere Java 14+.
+No altera el libro original. Requiere Java 8+.
 Consulta `..\LEEME-PRIMERO.md` para la guía general.

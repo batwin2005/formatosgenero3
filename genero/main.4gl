@@ -8,6 +8,11 @@ GLOBALS
     DEFINE g_paginas    INTEGER
     DEFINE g_pagina_txt STRING
     DEFINE g_filas      INTEGER
+    DEFINE g_archivo_activo STRING
+    DEFINE g_validar_bcs BOOLEAN
+    DEFINE g_todos_bcs BOOLEAN
+    DEFINE g_archivos_bcs INTEGER
+    DEFINE g_base_exportar STRING
     DEFINE g_f025_ciudad      STRING
     DEFINE g_f025_fecha       STRING
     DEFINE g_f025_entidad_sol STRING
@@ -34,6 +39,12 @@ MAIN
     DEFINE v_seguir BOOLEAN
 
     CALL ui.Interface.setName("formatos")
+
+    # Cambiar a TRUE para aplicar las validaciones de la plantilla al BCS.
+    LET g_validar_bcs = FALSE
+    LET g_todos_bcs = FALSE
+    LET g_archivos_bcs = 0
+    LET g_base_exportar = NULL
 
     CALL preparar_carpetas()
     CALL log_info("Inicio del programa")
@@ -115,6 +126,8 @@ FUNCTION pantalla_plantilla()
 END FUNCTION
 
 FUNCTION abrir_plantilla()
+    LET g_archivo_activo = NULL
+    LET g_base_exportar = NULL
     LET g_codigo  = codigo_plantilla(g_plantilla)
     LET g_pagina  = 1
     LET g_paginas = 1
@@ -148,7 +161,12 @@ FUNCTION abrir_f014()
             END DISPLAY
             INPUT g_pagina_txt FROM FORMONLY.pagina
             END INPUT
-            ON ACTION btn_importar
+            ON ACTION btn_importacion_simple
+                LET g_todos_bcs = FALSE
+                CALL importar_f014()
+                EXIT DIALOG
+            ON ACTION btn_importar_masiva
+                LET g_todos_bcs = TRUE
                 CALL importar_f014()
                 EXIT DIALOG
             ON ACTION btn_exportar
@@ -199,7 +217,12 @@ FUNCTION abrir_f025()
             END DISPLAY
             INPUT g_pagina_txt FROM FORMONLY.pagina
             END INPUT
-            ON ACTION btn_importar
+            ON ACTION btn_importacion_simple
+                LET g_todos_bcs = FALSE
+                CALL importar_f025()
+                EXIT DIALOG
+            ON ACTION btn_importar_masiva
+                LET g_todos_bcs = TRUE
                 CALL importar_f025()
                 EXIT DIALOG
             ON ACTION btn_exportar
@@ -244,9 +267,25 @@ END FUNCTION
 
 FUNCTION importar_f014()
     DEFINE v_csv STRING
+    DEFINE v_bcs STRING
 
     CALL log_info("Importar F-014: inicio")
-    LET v_csv = transformar_xlsm("CSV", dir_datos("IMPORTAR", "CSV"))
+    LET v_bcs = ultimo_bcs("F-014")
+    IF v_bcs IS NOT NULL THEN
+        IF g_todos_bcs THEN
+            MESSAGE "Procesando todos los archivos BCS, por favor espere..."
+        END IF
+        CALL log_info("Origen BCS detectado: " || v_bcs)
+        LET v_csv = procesar_bcs(v_bcs, "F-014")
+        LET g_todos_bcs = FALSE
+        IF v_csv IS NULL THEN
+            CALL log_error("Importar F-014: no se pudo procesar el BCS")
+            RETURN
+        END IF
+    ELSE
+        LET g_base_exportar = NULL
+        LET v_csv = transformar_xlsm("CSV", dir_datos("IMPORTAR", "CSV"))
+    END IF
     IF v_csv IS NULL THEN
         CALL log_error("Importar F-014: no se genero el CSV")
         RETURN
@@ -258,14 +297,36 @@ FUNCTION importar_f014()
     DISPLAY "G_FILAS_CSV:",g_filas
     CALL recalcular_paginas()
     CALL log_info(SFMT("Importar F-014: %1 registros", g_filas))
-    MESSAGE SFMT("Importados %1 registros.", g_filas)
+    IF g_archivos_bcs > 1 THEN
+        MESSAGE SFMT("Listo: procesados %1 archivos BCS, %2 registros.",
+            g_archivos_bcs, g_filas)
+        LET g_archivos_bcs = 0
+    ELSE
+        MESSAGE SFMT("Importados %1 registros.", g_filas)
+    END IF
 END FUNCTION
 
 FUNCTION importar_f025()
     DEFINE v_csv STRING
+    DEFINE v_bcs STRING
 
     CALL log_info("Importar F-025: inicio")
-    LET v_csv = transformar_xlsm("CSV", dir_datos("IMPORTAR", "CSV"))
+    LET v_bcs = ultimo_bcs("F-025")
+    IF v_bcs IS NOT NULL THEN
+        IF g_todos_bcs THEN
+            MESSAGE "Procesando todos los archivos BCS, por favor espere..."
+        END IF
+        CALL log_info("Origen BCS detectado: " || v_bcs)
+        LET v_csv = procesar_bcs(v_bcs, "F-025")
+        LET g_todos_bcs = FALSE
+        IF v_csv IS NULL THEN
+            CALL log_error("Importar F-025: no se pudo procesar el BCS")
+            RETURN
+        END IF
+    ELSE
+        LET g_base_exportar = NULL
+        LET v_csv = transformar_xlsm("CSV", dir_datos("IMPORTAR", "CSV"))
+    END IF
     IF v_csv IS NULL THEN
         CALL log_error("Importar F-025: no se genero el CSV")
         RETURN
@@ -276,7 +337,13 @@ FUNCTION importar_f025()
     LET g_filas = g_f025.getLength()
     CALL recalcular_paginas()
     CALL log_info(SFMT("Importar F-025: %1 registros", g_filas))
-    MESSAGE SFMT("Importados %1 registros.", g_filas)
+    IF g_archivos_bcs > 1 THEN
+        MESSAGE SFMT("Listo: procesados %1 archivos BCS, %2 registros.",
+            g_archivos_bcs, g_filas)
+        LET g_archivos_bcs = 0
+    ELSE
+        MESSAGE SFMT("Importados %1 registros.", g_filas)
+    END IF
 END FUNCTION
 
 FUNCTION exportar_datos()
@@ -291,6 +358,9 @@ FUNCTION exportar_datos()
     END IF
 
     CALL log_info("Exportar: formato " || v_fmt)
+    IF g_base_exportar IS NOT NULL THEN
+        CALL log_info("Exportar: origen BCS " || g_base_exportar)
+    END IF
     LET v_out = transformar_xlsm(v_fmt, dir_datos("EXPORTAR", v_fmt))
     IF v_out IS NOT NULL THEN
         CALL log_info("Exportar: generado " || v_out)
@@ -671,11 +741,16 @@ FUNCTION transformar_xlsm(p_formato STRING, p_dir_salida STRING) RETURNS STRING
         RETURN NULL
     END IF
 
-    LET v_dir = dir_datos("IMPORTAR", "EXCEL")
-    LET v_in = primer_archivo(v_dir, "*" || g_codigo || "*.xlsm")
-    IF v_in IS NULL THEN
-        LET v_dir = os.Path.join(os.Path.dirName(v_dir), "XLS_XLSX")
-        LET v_in = primer_archivo(v_dir, "*" || g_codigo || "*.xlsx")
+    IF g_archivo_activo IS NOT NULL
+        AND os.Path.exists(g_archivo_activo) THEN
+        LET v_in = g_archivo_activo
+    ELSE
+        LET v_dir = dir_datos("IMPORTAR", "EXCEL")
+        LET v_in = primer_archivo(v_dir, "*" || g_codigo || "*.xlsm")
+        IF v_in IS NULL THEN
+            LET v_dir = os.Path.join(os.Path.dirName(v_dir), "XLS_XLSX")
+            LET v_in = primer_archivo(v_dir, "*" || g_codigo || "*.xlsx")
+        END IF
     END IF
     IF v_in IS NULL THEN
         CALL log_error("No hay XLSM/XLSX de entrada en " || v_dir)
@@ -684,7 +759,13 @@ FUNCTION transformar_xlsm(p_formato STRING, p_dir_salida STRING) RETURNS STRING
     END IF
 
     CALL crear_dir(p_dir_salida)
-    LET v_out = os.Path.join(p_dir_salida, os.Path.baseName(os.Path.rootName(v_in)) || extension_formato(p_formato))
+    IF g_base_exportar IS NULL THEN
+        LET v_out = os.Path.join(p_dir_salida,
+            os.Path.baseName(os.Path.rootName(v_in)) || extension_formato(p_formato))
+    ELSE
+        LET v_out = os.Path.join(p_dir_salida,
+            g_base_exportar || extension_formato(p_formato))
+    END IF
     CALL log_info("Convertir " || v_in || " -> " || v_out)
 
     IF NOT ejecutar_comando(comando_java(v_jar, v_in, v_out)) THEN
@@ -718,10 +799,18 @@ FUNCTION extension_formato(p_formato STRING) RETURNS STRING
 END FUNCTION
 
 FUNCTION comando_java(p_jar STRING, p_entrada STRING, p_salida STRING) RETURNS STRING
-    DEFINE v_q STRING
+    DEFINE v_q    STRING
+    DEFINE v_base STRING
 
     LET v_q = '"'
-    RETURN "java -jar " || v_q || p_jar || v_q || " " || v_q || p_entrada || v_q || " " || v_q || p_salida || v_q || " 2>&1; echo __GENERO_EXIT:$?"
+    LET v_base = "java -jar " || v_q || p_jar || v_q || " " || v_q
+        || p_entrada || v_q || " " || v_q || p_salida || v_q || " 2>&1"
+
+    # En Windows (ruta con ':') no se agrega el centinela de shell Unix.
+    IF os.Path.pwd() MATCHES "*:*" THEN
+        RETURN v_base
+    END IF
+    RETURN v_base || "; echo __GENERO_EXIT:$?"
 END FUNCTION
 
 FUNCTION ejecutar_comando(p_cmd STRING) RETURNS BOOLEAN
@@ -747,7 +836,12 @@ FUNCTION ejecutar_comando(p_cmd STRING) RETURNS BOOLEAN
     END WHILE
     CALL ch.close()
 
-    IF v_exit IS NULL OR NOT (v_exit MATCHES "*__GENERO_EXIT:0*") THEN
+    # Sin centinela (Windows) se considera exitoso; los llamadores validan
+    # que el archivo de salida exista antes de darlo por bueno.
+    IF v_exit IS NULL THEN
+        RETURN TRUE
+    END IF
+    IF NOT (v_exit MATCHES "*__GENERO_EXIT:0*") THEN
         CALL log_error("El comando termino con error: " || p_cmd)
         IF v_out IS NOT NULL AND v_out <> "" THEN
             CALL log_error("Salida del comando: " || v_out)
@@ -784,6 +878,222 @@ FUNCTION raiz_proyecto() RETURNS STRING
     RETURN os.Path.pwd()
 END FUNCTION
 
+FUNCTION dir_bcs() RETURNS STRING
+    RETURN os.Path.join(os.Path.join(raiz_proyecto(), "data_importada"), "BCS")
+END FUNCTION
+
+FUNCTION dir_importar_xlsx() RETURNS STRING
+    RETURN os.Path.join(os.path.join(os.path.join(os.path.join(raiz_proyecto(), "genero"), "datos"), "IMPORTAR"), "XLSX")
+END FUNCTION
+
+FUNCTION dir_plantillas() RETURNS STRING
+    RETURN os.Path.join(os.path.join(os.path.join(raiz_proyecto(), "genero"), "formatos"), "plantillas")
+END FUNCTION
+
+FUNCTION ruta_jar_bcs() RETURNS STRING
+    RETURN os.Path.join(os.path.join(os.path.join(raiz_proyecto(), "convertidores"), "06-bcs-a-xlsx"), "convertidor-bcs-xlsx.jar")
+END FUNCTION
+
+# Normaliza el BCS, genera el XLSX con la plantilla vacia y deja la ruta
+# del libro en g_archivo_activo. Devuelve la ruta del CSV normalizado.
+FUNCTION procesar_bcs(p_bcs STRING, p_codigo STRING) RETURNS STRING
+    DEFINE v_jar   STRING
+    DEFINE v_pcsv  STRING
+    DEFINE v_pxlsx STRING
+    DEFINE v_norm  STRING
+    DEFINE v_xlsx  STRING
+    DEFINE v_cmd   STRING
+    DEFINE v_q     STRING
+    DEFINE v_base  STRING
+
+    LET v_q = '"'
+    LET v_jar = ruta_jar_bcs()
+    IF NOT os.Path.exists(v_jar) THEN
+        CALL log_error("No se encontro el convertidor BCS: " || v_jar)
+        ERROR "No se encontro el convertidor BCS: " || v_jar
+        RETURN NULL
+    END IF
+
+    LET v_pcsv = os.Path.join(os.Path.join(dir_plantillas(), "CSV"),
+        "ENTRADA OPC-VS-" || p_codigo || ".csv")
+    LET v_pxlsx = os.Path.join(os.Path.join(dir_plantillas(), "EXCEL"),
+        "PLANTILLA OPC-VS-" || p_codigo || ".xlsx")
+    LET v_norm = os.Path.join(dir_datos("IMPORTAR", "CSV"),
+        "ENTRADA OPC-VS-" || p_codigo || ".csv")
+    LET v_xlsx = os.Path.join(dir_importar_xlsx(),
+        "ENTRADA OPC-VS-" || p_codigo || ".xlsx")
+
+    LET v_cmd = "java -jar " || v_q || v_jar || v_q
+    LET v_cmd = v_cmd || " " || v_q || p_bcs || v_q
+    LET v_cmd = v_cmd || " " || v_q || p_codigo || v_q
+    LET v_cmd = v_cmd || " " || v_q || v_pcsv || v_q
+    LET v_cmd = v_cmd || " " || v_q || v_pxlsx || v_q
+    LET v_cmd = v_cmd || " " || v_q || v_norm || v_q
+    LET v_cmd = v_cmd || " " || v_q || v_xlsx || v_q
+    IF NOT g_validar_bcs THEN
+        LET v_cmd = v_cmd || " --sin-validaciones"
+    END IF
+    IF g_todos_bcs THEN
+        LET v_cmd = v_cmd || " --todos"
+    END IF
+    IF os.Path.pwd() MATCHES "*:*" THEN
+        LET v_cmd = v_cmd || " 2>&1"
+    ELSE
+        LET v_cmd = v_cmd || " 2>&1; echo __GENERO_EXIT:$?"
+    END IF
+
+    IF NOT ejecutar_comando(v_cmd) THEN
+        CALL log_error("Fallo la normalizacion del BCS " || p_bcs)
+        RETURN NULL
+    END IF
+    IF NOT os.Path.exists(v_xlsx) THEN
+        CALL log_error("No se genero el XLSX: " || v_xlsx)
+        RETURN NULL
+    END IF
+
+    LET g_archivo_activo = v_xlsx
+    IF g_todos_bcs THEN
+        LET v_base = primero_bcs(p_codigo)
+        LET g_base_exportar = "BCS-" || prefijo_bcs(p_codigo) || "-"
+            || fecha_de_nombre(v_base) || "-" || fecha_de_nombre(p_bcs)
+    ELSE
+        LET g_base_exportar = os.Path.baseName(os.Path.rootName(p_bcs))
+    END IF
+    LET g_archivos_bcs = contar_bcs(p_codigo)
+    IF g_todos_bcs THEN
+        CALL log_info(SFMT("Modo todos: %1 archivos BCS procesados", g_archivos_bcs))
+    END IF
+    CALL log_info("BCS normalizado -> " || v_norm)
+    CALL log_info("Libro generado -> " || v_xlsx)
+    RETURN v_norm
+END FUNCTION
+
+FUNCTION prefijo_bcs(p_codigo STRING) RETURNS STRING
+    IF p_codigo = "F-014" THEN
+        RETURN "f014"
+    END IF
+    RETURN "f025"
+END FUNCTION
+
+# Extrae aaaaMMdd de un nombre como BCS-f014-20261127.csv.
+FUNCTION fecha_de_nombre(p_ruta STRING) RETURNS STRING
+    DEFINE v_n STRING
+    LET v_n = os.Path.baseName(p_ruta)
+    IF v_n.getLength() < 12 THEN
+        RETURN ""
+    END IF
+    RETURN v_n.subString(v_n.getLength() - 11, v_n.getLength() - 4)
+END FUNCTION
+
+# Devuelve el BCS más antiguo del formato indicado.
+FUNCTION primero_bcs(p_codigo STRING) RETURNS STRING
+    DEFINE ch      base.Channel
+    DEFINE v_dir   STRING
+    DEFINE v_cmd   STRING
+    DEFINE v_lin   STRING
+    DEFINE v_prim  STRING
+
+    LET v_dir = dir_bcs()
+    IF NOT os.Path.exists(v_dir) THEN
+        RETURN NULL
+    END IF
+    LET v_cmd = "cmd /c dir /b /on """ || v_dir || "\\BCS-"
+        || prefijo_bcs(p_codigo) || "-*.csv"""
+    LET v_prim = NULL
+    LET ch = base.Channel.create()
+    CALL ch.openPipe(v_cmd, "r")
+    WHILE TRUE
+        LET v_lin = ch.readLine()
+        IF v_lin IS NULL THEN EXIT WHILE END IF
+        LET v_lin = trim(v_lin)
+        IF v_lin MATCHES "BCS-*.csv" THEN
+            LET v_prim = v_lin
+            EXIT WHILE
+        END IF
+    END WHILE
+    CALL ch.close()
+    IF v_prim IS NULL THEN
+        RETURN NULL
+    END IF
+    RETURN os.Path.join(v_dir, v_prim)
+END FUNCTION
+
+# Cuenta los archivos BCS del formato indicado en la carpeta de BCS.
+FUNCTION contar_bcs(p_codigo STRING) RETURNS INTEGER
+    DEFINE ch     base.Channel
+    DEFINE v_dir  STRING
+    DEFINE v_pref STRING
+    DEFINE v_cmd  STRING
+    DEFINE v_lin  STRING
+    DEFINE v_n    INTEGER
+
+    IF p_codigo = "F-014" THEN
+        LET v_pref = "f014"
+    ELSE
+        LET v_pref = "f025"
+    END IF
+
+    LET v_dir = dir_bcs()
+    IF NOT os.Path.exists(v_dir) THEN
+        RETURN 0
+    END IF
+    LET v_cmd = "cmd /c dir /b /on """ || v_dir || "\\BCS-" || v_pref || "-*.csv"""
+    LET v_n = 0
+    LET ch = base.Channel.create()
+    CALL ch.openPipe(v_cmd, "r")
+    WHILE TRUE
+        LET v_lin = ch.readLine()
+        IF v_lin IS NULL THEN EXIT WHILE END IF
+        IF trim(v_lin) MATCHES "BCS-*.csv" THEN
+            LET v_n = v_n + 1
+        END IF
+    END WHILE
+    CALL ch.close()
+    RETURN v_n
+END FUNCTION
+
+# Devuelve la ruta del BCS más reciente del formato indicado, o NULL si no hay.
+# Se ordena por nombre: BCS-f014-aaaaMMdd.csv / BCS-f025-aaaaMMdd.csv.
+FUNCTION ultimo_bcs(p_codigo STRING) RETURNS STRING
+    DEFINE ch      base.Channel
+    DEFINE v_dir   STRING
+    DEFINE v_pref  STRING
+    DEFINE v_cmd   STRING
+    DEFINE v_lin   STRING
+    DEFINE v_ult   STRING
+
+    IF p_codigo = "F-014" THEN
+        LET v_pref = "f014"
+    ELSE
+        LET v_pref = "f025"
+    END IF
+
+    LET v_dir = dir_bcs()
+    IF NOT os.Path.exists(v_dir) THEN
+        RETURN NULL
+    END IF
+
+    LET v_cmd = "cmd /c dir /b /on """ || v_dir || "\\BCS-" || v_pref || "-*.csv"""
+    LET v_ult = NULL
+
+    LET ch = base.Channel.create()
+    CALL ch.openPipe(v_cmd, "r")
+    WHILE TRUE
+        LET v_lin = ch.readLine()
+        IF v_lin IS NULL THEN EXIT WHILE END IF
+        LET v_lin = trim(v_lin)
+        IF v_lin MATCHES "BCS-*.csv" THEN
+            LET v_ult = v_lin
+        END IF
+    END WHILE
+    CALL ch.close()
+
+    IF v_ult IS NULL THEN
+        RETURN NULL
+    END IF
+    RETURN os.Path.join(v_dir, v_ult)
+END FUNCTION
+
 FUNCTION dir_datos(p_carpeta STRING, p_formato STRING) RETURNS STRING
     DEFINE v_dir STRING
 
@@ -812,6 +1122,7 @@ END FUNCTION
 FUNCTION preparar_carpetas()
     CALL crear_dir(dir_datos("IMPORTAR", "EXCEL"))
     CALL crear_dir(dir_datos("IMPORTAR", "CSV"))
+    CALL crear_dir(dir_importar_xlsx())
     CALL crear_dir(dir_datos("EXPORTAR", "XML"))
     CALL crear_dir(dir_datos("EXPORTAR", "CSV"))
     CALL crear_dir(dir_datos("EXPORTAR", "HTML"))
