@@ -1,5 +1,8 @@
 # Conversiones por consola (Windows y Linux)
 
+Para hacerlo **manualmente, sin scripts y sin Genero**, ver [MANUAL-CONSOLA.md](MANUAL-CONSOLA.md).
+Para comandos directos de **cada JAR**, ver [documentacion/LEEME.md](documentacion/LEEME.md).
+
 Estos scripts ejecutan **los mismos JARs que el simulador**, así que el resultado es idéntico al de la app real. No necesitas Genero ni el navegador.
 
 ## Requisitos
